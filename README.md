@@ -11,6 +11,7 @@ A fast, zero-dependency, cross-platform Git workflow CLI written in Go.
 - **Branch base tracking (`branch.<name>.base`)**: Records the base branch on creation and falls back to `HEAD` reflog when missing, so `gkit merge` knows what to sync from.
 - **Script-friendly output**: Machine-readable output (like `gkit base`) writes cleanly to `stdout`; progress and errors go to `stderr`; redirected output and `NO_COLOR` automatically use plain text.
 - **Zero-lag completion**: Native shell completions and inline numbered menus—no `fzf` startup delay, fullscreen flicker, or terminal DSR stalls on Windows Git Bash.
+- **Built-in bilingual UI (`zh` / `en`)**: Automatically follows your OS/shell locale (Chinese on Chinese Windows/macOS/Linux, English otherwise), and can be overridden anytime via `GKIT_LANG=zh` or `GKIT_LANG=en`.
 
 ---
 
@@ -181,6 +182,19 @@ If you are migrating from personal `gNew` / `gMerge` / `gLog` Bash functions:
    ```bash
    git config --global gkit.log.author "Alex Rivera"
    ```
+
+## Language / 双语支持 (`zh` / `en`)
+
+`gkit` automatically detects your OS/shell locale (`LC_ALL` / `LANG` on macOS/Linux, Windows user locale via `GetUserDefaultLocaleName`) and switches between Chinese and English with zero external dependencies.
+
+```bash
+# Override language temporarily or persistently in your shell profile:
+export GKIT_LANG=zh   # 中文（英文版 macOS/Linux 可在 ~/.zshrc 中配置）
+export GKIT_LANG=en   # English
+
+# Refresh cached shell completion descriptions after changing language:
+gkit setup --with-g
+```
 
 ## Architecture, Workflows & Acceptance
 

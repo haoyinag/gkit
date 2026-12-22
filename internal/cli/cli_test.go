@@ -23,6 +23,7 @@ type testEnv struct {
 
 func setupGitEnv(t *testing.T) *testEnv {
 	t.Helper()
+	t.Setenv("GKIT_LANG", "en")
 	root := t.TempDir()
 	originDir := filepath.Join(root, "origin.git")
 	workDir := filepath.Join(root, "work")
@@ -474,6 +475,7 @@ func TestPushPublishSendLogCopyAndCompletion(t *testing.T) {
 }
 
 func TestNewOfflineAndNoOriginLocalRepo(t *testing.T) {
+	t.Setenv("GKIT_LANG", "en")
 	dir := t.TempDir()
 	mustGit(t, dir, "init", "-b", "main")
 	mustGit(t, dir, "config", "user.name", "Alex Rivera")
@@ -544,5 +546,31 @@ func TestDelCleanAndSaveWorkflows(t *testing.T) {
 	}
 	if branches := mustGit(t, env.workDir, "branch", "--list", "feature/alex/already-merged"); branches != "" {
 		t.Fatalf("expected merged branch cleaned, still found %q", branches)
+	}
+}
+
+func TestI18nChineseAndEnglish(t *testing.T) {
+	env := setupGitEnv(t)
+
+	// Chinese mode via GKIT_LANG=zh
+	t.Setenv("GKIT_LANG", "zh")
+	code, out, _ := env.run("", "list")
+	if code != 0 || !strings.Contains(out, "分支管理") || !strings.Contains(out, "基于当前 HEAD 创建并切换本地分支") {
+		t.Fatalf("expected Chinese gkit list output, got code=%d out=%q", code, out)
+	}
+	code, _, stderr := env.run("", "local")
+	if code == 0 || !strings.Contains(stderr, "用法：") || !strings.Contains(stderr, "示例：") {
+		t.Fatalf("expected Chinese usage for gkit local, got code=%d stderr=%q", code, stderr)
+	}
+	code, out, _ = env.run("", "init", "bash")
+	if code != 0 || !strings.Contains(out, "选择命令") || !strings.Contains(out, "查看工作区状态") {
+		t.Fatalf("expected Chinese bash init script, got code=%d", code)
+	}
+
+	// English mode via GKIT_LANG=en
+	t.Setenv("GKIT_LANG", "en")
+	code, out, _ = env.run("", "list")
+	if code != 0 || !strings.Contains(out, "Branch") || !strings.Contains(out, "Usage:") {
+		t.Fatalf("expected English gkit list output, got code=%d out=%q", code, out)
 	}
 }

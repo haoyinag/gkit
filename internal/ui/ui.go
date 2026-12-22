@@ -7,6 +7,8 @@ import (
 	"os"
 	"strconv"
 	"strings"
+
+	"github.com/haoyinag/gkit/internal/i18n"
 )
 
 // Printer handles user-facing diagnostic output, confirmations, and interactive menus.
@@ -60,18 +62,29 @@ func (p *Printer) writeLevel(label, ansi, format string, args ...any) {
 	fmt.Fprintln(p.Err)
 }
 
-func (p *Printer) Step(format string, args ...any)  { p.writeLevel("step", "\x1b[1;36m", format, args...) }
-func (p *Printer) Info(format string, args ...any)  { p.writeLevel("info", "\x1b[36m", format, args...) }
-func (p *Printer) OK(format string, args ...any)    { p.writeLevel("ok", "\x1b[1;32m", format, args...) }
-func (p *Printer) Warn(format string, args ...any)  { p.writeLevel("warn", "\x1b[1;33m", format, args...) }
-func (p *Printer) Error(format string, args ...any) { p.writeLevel("error", "\x1b[1;31m", format, args...) }
+func (p *Printer) Step(format string, args ...any) {
+	p.writeLevel(i18n.T("step", "步骤"), "\x1b[1;36m", format, args...)
+}
+func (p *Printer) Info(format string, args ...any) {
+	p.writeLevel(i18n.T("info", "提示"), "\x1b[36m", format, args...)
+}
+func (p *Printer) OK(format string, args ...any) {
+	p.writeLevel(i18n.T("ok", "完成"), "\x1b[1;32m", format, args...)
+}
+func (p *Printer) Warn(format string, args ...any) {
+	p.writeLevel(i18n.T("warn", "警告"), "\x1b[1;33m", format, args...)
+}
+func (p *Printer) Error(format string, args ...any) {
+	p.writeLevel(i18n.T("error", "错误"), "\x1b[1;31m", format, args...)
+}
 
-// Confirm prompts the user on Err and returns true only for y/Y/yes.
+// Confirm prompts the user on Err and returns true only for y/Y/yes/是.
 func (p *Printer) Confirm(prompt string) (bool, error) {
+	label := i18n.T("confirm", "确认")
 	if p.ColorErr {
-		fmt.Fprintf(p.Err, "\x1b[1;33m[confirm]\x1b[0m %s", prompt)
+		fmt.Fprintf(p.Err, "\x1b[1;33m[%s]\x1b[0m %s", label, prompt)
 	} else {
-		fmt.Fprintf(p.Err, "[confirm] %s", prompt)
+		fmt.Fprintf(p.Err, "[%s] %s", label, prompt)
 	}
 
 	reader := p.getReader()
@@ -80,12 +93,12 @@ func (p *Printer) Confirm(prompt string) (bool, error) {
 		return false, err
 	}
 	answer := strings.ToLower(strings.TrimSpace(line))
-	return answer == "y" || answer == "yes", nil
+	return answer == "y" || answer == "yes" || answer == "是", nil
 }
 
 // WaitForEnter pauses until the user presses Enter (used for standalone Windows double-click launches).
 func (p *Printer) WaitForEnter() {
-	fmt.Fprint(p.Err, "\nPress Enter to exit...")
+	fmt.Fprint(p.Err, i18n.T("\nPress Enter to exit...", "\n按回车键退出..."))
 	_, _ = p.getReader().ReadString('\n')
 }
 
@@ -126,11 +139,12 @@ func (p *Printer) SelectOptions(title string, options []SelectOption) (string, b
 			maxLabel = 36
 		}
 
+		hint := i18n.T("(enter number, text to filter, or empty to cancel)", "（输入编号、关键字过滤，或空回车取消）")
 		fmt.Fprintln(p.Err)
 		if p.ColorErr {
-			fmt.Fprintf(p.Err, "\x1b[1;36m%s\x1b[0m \x1b[2m(enter number, text to filter, or empty to cancel)\x1b[0m\n", title)
+			fmt.Fprintf(p.Err, "\x1b[1;36m%s\x1b[0m \x1b[2m%s\x1b[0m\n", title, hint)
 		} else {
-			fmt.Fprintf(p.Err, "%s (enter number, text to filter, or empty to cancel)\n", title)
+			fmt.Fprintf(p.Err, "%s %s\n", title, hint)
 		}
 		for i, opt := range filtered {
 			if p.ColorErr {
@@ -166,7 +180,7 @@ func (p *Printer) SelectOptions(title string, options []SelectOption) (string, b
 			if idx >= 1 && idx <= len(filtered) {
 				return filtered[idx-1].Value, true, nil
 			}
-			p.Warn("Please enter a number between 1 and %d, filter text, or empty to cancel.", len(filtered))
+			p.Warn("%s", i18n.Tf("Please enter a number between 1 and %d, filter text, or empty to cancel.", "请输入 1 到 %d 之间的编号、过滤关键字，或空回车取消。", len(filtered)))
 			if err == io.EOF {
 				return "", false, nil
 			}
@@ -181,7 +195,7 @@ func (p *Printer) SelectOptions(title string, options []SelectOption) (string, b
 			}
 		}
 		if len(next) == 0 {
-			p.Warn("No items matched %q; showing all items.", input)
+			p.Warn("%s", i18n.Tf("No items matched %q; showing all items.", "未匹配到 %q，已恢复显示全部项。", input))
 			filtered = options
 		} else if len(next) == 1 {
 			return next[0].Value, true, nil

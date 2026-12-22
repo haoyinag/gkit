@@ -5,6 +5,7 @@ import (
 
 	"github.com/haoyinag/gkit/internal/clipboard"
 	"github.com/haoyinag/gkit/internal/gitx"
+	"github.com/haoyinag/gkit/internal/i18n"
 	"github.com/haoyinag/gkit/internal/registry"
 	"github.com/haoyinag/gkit/internal/ui"
 )
@@ -36,15 +37,15 @@ func NewDefaultContext() *Context {
 func (c *Context) PrintUsage(cmdName string) {
 	spec, ok := registry.Find(cmdName)
 	if !ok {
-		c.UI.Info("Usage: gkit %s", cmdName)
+		c.UI.Info("%s gkit %s", i18n.T("Usage:", "用法："), cmdName)
 		return
 	}
-	if spec.Summary != "" {
-		c.UI.Info("%s", spec.Summary)
+	if summary := spec.LocalizedSummary(); summary != "" {
+		c.UI.Info("%s", summary)
 	}
-	c.UI.Info("Usage:   %s", spec.Usage)
+	c.UI.Info("%s %s", i18n.T("Usage:  ", "用法："), spec.Usage)
 	if spec.Example != "" {
-		c.UI.Info("Example: %s", spec.Example)
+		c.UI.Info("%s %s", i18n.T("Example:", "示例："), spec.Example)
 	}
 }
 

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/haoyinag/gkit/internal/i18n"
 	"github.com/haoyinag/gkit/internal/registry"
 )
 
@@ -112,7 +113,7 @@ func generateBash(opts InitOptions) string {
 	b.WriteString("_gkit_branch_subcommands=\" " + strings.Join(branchSubcommands(), " ") + " \"\n")
 	b.WriteString("\n_gkit_cmd_desc() {\n    _gkit_desc_val=''\n    case \"$1\" in\n")
 	for _, spec := range registry.Commands {
-		escaped := strings.ReplaceAll(spec.Summary, "'", "'\\''")
+		escaped := strings.ReplaceAll(spec.LocalizedSummary(), "'", "'\\''")
 		if spec.CamelAlias != "" {
 			fmt.Fprintf(&b, "        %s|%s) _gkit_desc_val='%s' ;;\n", spec.Name, spec.CamelAlias, escaped)
 		} else {
@@ -181,9 +182,9 @@ _gkit_number_menu() {
 
     _gkit_render_menu() {
         local i marker line_desc max_desc
-        # Prefix width: " > 12. " (7) + maxw + "  " (2) = maxw + 9; keep 1 col margin to prevent line wrap.
-        max_desc=$(( cols - maxw - 10 ))
-        printf '%sSelect%s %s(Up/Down, 1..%d, Enter, Esc)%s\033[K\n' \
+        # Prefix width: " > 12. " (7) + maxw + "  " (2) = maxw + 9; keep margin (halved for CJK 2-col width) to prevent line wrap.
+        max_desc=$(( ` + i18n.T("cols - maxw - 10", "(cols - maxw - 12) / 2") + ` ))
+        printf '%s` + i18n.T("Select", "选择命令") + `%s %s(` + i18n.T("Up/Down, 1..%d, Enter, Esc", "↑/↓移动, 1..%d, Enter确认, Esc取消") + `)%s\033[K\n' \
             "$c_title" "$c_reset" "$c_desc" "$count" "$c_reset" >&2
         for i in "${!candidates[@]}"; do
             line_desc=${descs[i]}
@@ -214,11 +215,11 @@ _gkit_number_menu() {
             fi
         done
         if [[ -n $notice ]]; then
-            printf '%sNumber >%s %s %s(%s)%s\033[K' "$c_prompt" "$c_reset" "$choice" "$c_warn" "$notice" "$c_reset" >&2
+            printf '%s` + i18n.T("Number >", "编号 >") + `%s %s %s(%s)%s\033[K' "$c_prompt" "$c_reset" "$choice" "$c_warn" "$notice" "$c_reset" >&2
         elif (( selected >= 0 )); then
-            printf '%sSelect [%s] >%s %s\033[K' "$c_prompt" "${candidates[selected]}" "$c_reset" "$choice" >&2
+            printf '%s` + i18n.T("Select", "选中") + ` [%s] >%s %s\033[K' "$c_prompt" "${candidates[selected]}" "$c_reset" "$choice" >&2
         else
-            printf '%sNumber >%s %s\033[K' "$c_prompt" "$c_reset" "$choice" >&2
+            printf '%s` + i18n.T("Number >", "编号 >") + `%s %s\033[K' "$c_prompt" "$c_reset" "$choice" >&2
         fi
     }
 
@@ -436,7 +437,7 @@ func generateZsh(opts InitOptions) string {
 	b.WriteString("  local -a subcmds branches\n")
 	b.WriteString("  subcmds=(\n")
 	for _, spec := range registry.Commands {
-		escaped := strings.ReplaceAll(spec.Summary, "'", "'\\''")
+		escaped := strings.ReplaceAll(spec.LocalizedSummary(), "'", "'\\''")
 		fmt.Fprintf(&b, "    '%s:%s'\n", spec.Name, escaped)
 	}
 	b.WriteString("  )\n")
@@ -488,7 +489,7 @@ func generatePowerShell(opts InitOptions) string {
 
 	b.WriteString("\n$script:__gkitSubcommands = @(\n")
 	for _, spec := range registry.Commands {
-		escaped := strings.ReplaceAll(spec.Summary, "'", "''")
+		escaped := strings.ReplaceAll(spec.LocalizedSummary(), "'", "''")
 		fmt.Fprintf(&b, "    @{ Name = '%s'; Tip = '%s' }\n", spec.Name, escaped)
 	}
 	b.WriteString(")\n")

@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/haoyinag/gkit/internal/gitx"
+	"github.com/haoyinag/gkit/internal/i18n"
 	"github.com/haoyinag/gkit/internal/registry"
 )
 
@@ -193,12 +194,12 @@ func Copy(ctx *Context, _ []string) int {
 		ctx.UI.Error("Cannot determine current branch.")
 		return 1
 	}
-	ctx.UI.Info("Current branch: %s", branch)
+	ctx.UI.Info("%s %s", i18n.T("Current branch:", "当前分支："), branch)
 	if err := ctx.CopyClipboard(branch); err != nil {
-		ctx.UI.Error("Failed to copy branch name to clipboard: %v", err)
+		ctx.UI.Error("%s", i18n.Tf("Failed to copy branch name to clipboard: %v", "复制分支名到剪贴板失败：%v", err))
 		return 1
 	}
-	ctx.UI.OK("Copied %s to clipboard.", branch)
+	ctx.UI.OK("%s", i18n.Tf("Copied %s to clipboard.", "已复制分支名到剪贴板：%s", branch))
 	return 0
 }
 
@@ -209,17 +210,17 @@ func Path(ctx *Context, _ []string) int {
 		var err error
 		wd, err = os.Getwd()
 		if err != nil {
-			ctx.UI.Error("Cannot determine current directory: %v", err)
+			ctx.UI.Error("%s", i18n.Tf("Cannot determine current directory: %v", "无法获取当前目录：%v", err))
 			return 1
 		}
 	}
 	wd = filepath.Clean(wd)
 	fmt.Fprintln(ctx.UI.Out, wd)
 	if err := ctx.CopyClipboard(wd); err != nil {
-		ctx.UI.Error("Failed to copy path to clipboard: %v", err)
+		ctx.UI.Error("%s", i18n.Tf("Failed to copy path to clipboard: %v", "复制路径到剪贴板失败：%v", err))
 		return 1
 	}
-	ctx.UI.OK("Copied path to clipboard: %s", wd)
+	ctx.UI.OK("%s", i18n.Tf("Copied path to clipboard: %s", "已复制当前路径到剪贴板：%s", wd))
 	return 0
 }
 
@@ -233,10 +234,13 @@ func List(ctx *Context, _ []string) int {
 		reset = "\x1b[0m"
 	}
 
-	fmt.Fprintf(ctx.UI.Out, "%sgkit — Cross-platform Git Workflow CLI%s\n", heading, reset)
+	fmt.Fprintf(ctx.UI.Out, "%s%s%s\n", heading, i18n.T("gkit — Cross-platform Git Workflow CLI", "gkit — 跨平台 Git 工作流 CLI"), reset)
+	usageLbl := i18n.T("Usage:  ", "用法：")
+	argsLbl := i18n.T("Args:   ", "参数：")
+	exLbl := i18n.T("Example:", "示例：")
 
 	for _, cat := range registry.Categories() {
-		fmt.Fprintf(ctx.UI.Out, "\n%s%s%s\n", heading, cat, reset)
+		fmt.Fprintf(ctx.UI.Out, "\n%s%s%s\n", heading, registry.CategoryLabel(cat), reset)
 		for _, spec := range registry.Commands {
 			if spec.Category != cat {
 				continue
@@ -245,10 +249,10 @@ func List(ctx *Context, _ []string) int {
 			if spec.CamelAlias != "" {
 				aliasPart = fmt.Sprintf(" (%s)", spec.CamelAlias)
 			}
-			fmt.Fprintf(ctx.UI.Out, "  %s%-28s%s %s\n", cmdColor, spec.Name+aliasPart, reset, spec.Summary)
-			fmt.Fprintf(ctx.UI.Out, "    %sUsage:%s   %s\n", dim, reset, spec.Usage)
-			fmt.Fprintf(ctx.UI.Out, "    %sArgs:%s    %s\n", dim, reset, spec.ArgRouting)
-			fmt.Fprintf(ctx.UI.Out, "    %sExample:%s %s\n", dim, reset, spec.Example)
+			fmt.Fprintf(ctx.UI.Out, "  %s%-28s%s %s\n", cmdColor, spec.Name+aliasPart, reset, spec.LocalizedSummary())
+			fmt.Fprintf(ctx.UI.Out, "    %s%s%s %s\n", dim, usageLbl, reset, spec.Usage)
+			fmt.Fprintf(ctx.UI.Out, "    %s%s%s %s\n", dim, argsLbl, reset, spec.LocalizedArgRouting())
+			fmt.Fprintf(ctx.UI.Out, "    %s%s%s %s\n", dim, exLbl, reset, spec.Example)
 		}
 	}
 	return 0

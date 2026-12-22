@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/haoyinag/gkit/internal/gitx"
+	"github.com/haoyinag/gkit/internal/i18n"
 	"github.com/haoyinag/gkit/internal/ui"
 )
 
@@ -199,16 +200,16 @@ func Change(ctx *Context, args []string) int {
 				Desc:  desc,
 			})
 		}
-		selected, ok, err := ctx.UI.SelectOptions("Select local branch", opts)
+		selected, ok, err := ctx.UI.SelectOptions(i18n.T("Select local branch", "选择本地分支"), opts)
 		if err != nil {
-			ctx.UI.Error("Branch selection failed: %v", err)
+			ctx.UI.Error("%s", i18n.Tf("Branch selection failed: %v", "选择分支失败：%v", err))
 			return 1
 		}
 		if !ok || selected == "" {
-			ctx.UI.Info("No branch selected.")
+			ctx.UI.Info("%s", i18n.T("No branch selected.", "未选择分支。"))
 			return 0
 		}
-		return ctx.RunStep("Switch to "+selected, "checkout", selected)
+		return ctx.RunStep(i18n.Tf("Switch to %s", "切换到分支 %s", selected), "checkout", selected)
 	}
 
 	if args[0] == "-b" {
@@ -309,67 +310,67 @@ func Del(ctx *Context, args []string) int {
 			})
 		}
 		if len(opts) == 0 {
-			ctx.UI.Info("No other local branches available to delete.")
+			ctx.UI.Info("%s", i18n.T("No other local branches available to delete.", "没有其他可删除的本地分支。"))
 			return 0
 		}
-		selected, ok, err := ctx.UI.SelectOptions("Select local branch to delete", opts)
+		selected, ok, err := ctx.UI.SelectOptions(i18n.T("Select local branch to delete", "选择要删除的本地分支"), opts)
 		if err != nil {
-			ctx.UI.Error("Branch selection failed: %v", err)
+			ctx.UI.Error("%s", i18n.Tf("Branch selection failed: %v", "选择分支失败：%v", err))
 			return 1
 		}
 		if !ok || selected == "" {
-			ctx.UI.Info("Cancelled.")
+			ctx.UI.Info("%s", i18n.T("Cancelled.", "已取消。"))
 			return 0
 		}
 		branch = selected
 	}
 
 	if branch == current {
-		ctx.UI.Error("Cannot delete the currently checked-out branch %s. Switch to another branch first.", branch)
+		ctx.UI.Error("%s", i18n.Tf("Cannot delete the currently checked-out branch %s. Switch to another branch first.", "不能删除当前所在分支 %s，请先切换到其他分支。", branch))
 		return 1
 	}
 	if !ctx.Git.LocalBranchExists(branch) {
-		ctx.UI.Error("Local branch %s does not exist.", branch)
+		ctx.UI.Error("%s", i18n.Tf("Local branch %s does not exist.", "本地分支 %s 不存在。", branch))
 		return 1
 	}
 
 	if isProtectedBranch(branch) {
-		ok, err := ctx.UI.Confirm(fmt.Sprintf("Branch %s looks like a primary branch. Delete it anyway? (y/N): ", branch))
+		ok, err := ctx.UI.Confirm(i18n.Tf("Branch %s looks like a primary branch. Delete it anyway? (y/N): ", "分支 %s 疑似主分支，仍要删除吗？(y/N): ", branch))
 		if err != nil || !ok {
-			ctx.UI.Info("Cancelled.")
+			ctx.UI.Info("%s", i18n.T("Cancelled.", "已取消。"))
 			return 0
 		}
 	}
 
 	if err := ctx.Git.RunStreamingNoInput("branch", "-d", branch); err != nil {
-		ctx.UI.Warn("Branch %s is not fully merged.", branch)
-		forceOK, confirmErr := ctx.UI.Confirm(fmt.Sprintf("Force delete local branch %s with -D? (y/N): ", branch))
+		ctx.UI.Warn("%s", i18n.Tf("Branch %s is not fully merged.", "分支 %s 尚未完全合并。", branch))
+		forceOK, confirmErr := ctx.UI.Confirm(i18n.Tf("Force delete local branch %s with -D? (y/N): ", "是否使用 -D 强制删除本地分支 %s？(y/N): ", branch))
 		if confirmErr != nil {
-			ctx.UI.Error("Failed to read confirmation: %v", confirmErr)
+			ctx.UI.Error("%s", i18n.Tf("Failed to read confirmation: %v", "读取确认输入失败：%v", confirmErr))
 			return 1
 		}
 		if !forceOK {
-			ctx.UI.Info("Cancelled.")
+			ctx.UI.Info("%s", i18n.T("Cancelled.", "已取消。"))
 			return 0
 		}
-		if code := ctx.RunStepNoInput("Force delete local branch "+branch, "branch", "-D", branch); code != 0 {
+		if code := ctx.RunStepNoInput(i18n.Tf("Force delete local branch %s", "强制删除本地分支 %s", branch), "branch", "-D", branch); code != 0 {
 			return code
 		}
 	} else {
-		ctx.UI.OK("Deleted local branch %s.", branch)
+		ctx.UI.OK("%s", i18n.Tf("Deleted local branch %s.", "已删除本地分支 %s。", branch))
 	}
 	_ = ctx.Git.ConfigUnsetLocal("branch." + branch + ".base")
 
 	if ctx.Git.HasRemote("origin") {
 		existsRemote, _, _ := ctx.Git.RemoteBranchExists(branch)
 		if existsRemote {
-			delRemote, err := ctx.UI.Confirm(fmt.Sprintf("Also delete remote branch origin/%s? (y/N): ", branch))
+			delRemote, err := ctx.UI.Confirm(i18n.Tf("Also delete remote branch origin/%s? (y/N): ", "是否同步删除远端分支 origin/%s？(y/N): ", branch))
 			if err != nil {
-				ctx.UI.Error("Failed to read remote confirmation: %v", err)
+				ctx.UI.Error("%s", i18n.Tf("Failed to read remote confirmation: %v", "读取远端删除确认失败：%v", err))
 				return 1
 			}
 			if delRemote {
-				if code := ctx.RunStep("Delete remote branch origin/"+branch, "push", "origin", "--delete", branch); code != 0 {
+				if code := ctx.RunStep(i18n.Tf("Delete remote branch origin/%s", "删除远端分支 origin/%s", branch), "push", "origin", "--delete", branch); code != 0 {
 					return code
 				}
 			}
@@ -428,7 +429,7 @@ func Clean(ctx *Context, args []string) int {
 	}
 
 	if len(candidates) == 0 {
-		ctx.UI.Info("No stale or merged local branches to clean.")
+		ctx.UI.Info("%s", i18n.T("No stale or merged local branches to clean.", "没有需要清理的已合入或过期本地分支。"))
 		return 0
 	}
 
@@ -442,7 +443,7 @@ func Clean(ctx *Context, args []string) int {
 		maxLen = 32
 	}
 
-	ctx.UI.Info("Found %d stale/merged local branch(es):", len(candidates))
+	ctx.UI.Info("%s", i18n.Tf("Found %d stale/merged local branch(es):", "发现 %d 个已合入/过期本地分支：", len(candidates)))
 	for i, c := range candidates {
 		desc := formatBranchDesc(c.info.RelDate, c.reason, c.info.Subject)
 		if ctx.UI.ColorErr {
@@ -452,13 +453,13 @@ func Clean(ctx *Context, args []string) int {
 		}
 	}
 
-	ok, err := ctx.UI.Confirm(fmt.Sprintf("Delete these %d local branch(es)? (y/N): ", len(candidates)))
+	ok, err := ctx.UI.Confirm(i18n.Tf("Delete these %d local branch(es)? (y/N): ", "确认删除这 %d 个本地分支吗？(y/N): ", len(candidates)))
 	if err != nil {
-		ctx.UI.Error("Failed to read confirmation: %v", err)
+		ctx.UI.Error("%s", i18n.Tf("Failed to read confirmation: %v", "读取确认输入失败：%v", err))
 		return 1
 	}
 	if !ok {
-		ctx.UI.Info("Cancelled.")
+		ctx.UI.Info("%s", i18n.T("Cancelled.", "已取消。"))
 		return 0
 	}
 
@@ -470,14 +471,14 @@ func Clean(ctx *Context, args []string) int {
 			flag = "-D"
 		}
 		if err := ctx.Git.Quiet("branch", flag, c.info.Name); err != nil {
-			ctx.UI.Warn("Skipped %s (not fully merged into HEAD; use `gkit clean --force` or `gkit del %s`).", c.info.Name, c.info.Name)
+			ctx.UI.Warn("%s", i18n.Tf("Skipped %s (not fully merged into HEAD; use `gkit clean --force` or `gkit del %s`).", "已跳过 %s（尚未完全合入 HEAD；可使用 `gkit clean --force` 或 `gkit del %s` 强制删除）。", c.info.Name, c.info.Name))
 			skipped++
 			continue
 		}
 		_ = ctx.Git.ConfigUnsetLocal("branch." + c.info.Name + ".base")
-		ctx.UI.OK("Deleted %s %s.", c.info.Name, c.reason)
+		ctx.UI.OK("%s", i18n.Tf("Deleted %s %s.", "已删除 %s %s。", c.info.Name, c.reason))
 		deleted++
 	}
-	ctx.UI.Info("Clean finished: %d deleted, %d skipped.", deleted, skipped)
+	ctx.UI.Info("%s", i18n.Tf("Clean finished: %d deleted, %d skipped.", "清理完成：已删除 %d 个，跳过 %d 个。", deleted, skipped))
 	return 0
 }

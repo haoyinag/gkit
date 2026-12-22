@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/haoyinag/gkit/internal/commands"
+	"github.com/haoyinag/gkit/internal/i18n"
 	"github.com/haoyinag/gkit/internal/registry"
 	"github.com/haoyinag/gkit/internal/shell"
 	"github.com/haoyinag/gkit/internal/ui"
@@ -37,7 +38,7 @@ func Run(ctx *commands.Context, args []string) int {
 
 	spec, ok := registry.Find(sub)
 	if !ok {
-		ctx.UI.Error("Unknown command %q. Run `gkit list` to see available commands.", sub)
+		ctx.UI.Error("%s", i18n.Tf("Unknown command %q. Run `gkit list` to see available commands.", "未知命令 %q，请运行 `gkit list` 查看可用命令。", sub))
 		return 2
 	}
 
@@ -139,13 +140,13 @@ func runHelp(ctx *commands.Context, args []string) int {
 }
 
 func printCommandHelp(ctx *commands.Context, spec registry.CommandSpec) {
-	fmt.Fprintf(ctx.UI.Out, "%s — %s\n", spec.Name, spec.Summary)
+	fmt.Fprintf(ctx.UI.Out, "%s — %s\n", spec.Name, spec.LocalizedSummary())
 	if spec.CamelAlias != "" {
-		fmt.Fprintf(ctx.UI.Out, "Compat alias: %s\n", spec.CamelAlias)
+		fmt.Fprintf(ctx.UI.Out, "%s %s\n", i18n.T("Compat alias:", "兼容别名："), spec.CamelAlias)
 	}
-	fmt.Fprintf(ctx.UI.Out, "Usage:        %s\n", spec.Usage)
-	fmt.Fprintf(ctx.UI.Out, "Arguments:    %s\n", spec.ArgRouting)
-	fmt.Fprintf(ctx.UI.Out, "Example:      %s\n", spec.Example)
+	fmt.Fprintf(ctx.UI.Out, "%s %s\n", i18n.T("Usage:       ", "用法："), spec.Usage)
+	fmt.Fprintf(ctx.UI.Out, "%s %s\n", i18n.T("Arguments:   ", "参数说明："), spec.LocalizedArgRouting())
+	fmt.Fprintf(ctx.UI.Out, "%s %s\n", i18n.T("Example:     ", "示例："), spec.Example)
 }
 
 func runSetup(ctx *commands.Context, args []string) int {
@@ -212,22 +213,22 @@ func runSetup(ctx *commands.Context, args []string) int {
 		return 1
 	}
 	if printOnly {
-		ctx.UI.Info("Target profile (%s): %s", shellName, profilePath)
-		ctx.UI.Info("Cached init script: %s", cachePath)
+		ctx.UI.Info("%s", i18n.Tf("Target profile (%s): %s", "目标配置文件 (%s)：%s", shellName, profilePath))
+		ctx.UI.Info("%s", i18n.Tf("Cached init script: %s", "静态缓存脚本：%s", cachePath))
 		fmt.Fprint(ctx.UI.Out, shell.FormatProfileBlock(initLine))
 		return 0
 	}
 	updated, err := shell.SetupProfile(shellName, profilePath, cachePath, initScript, initLine)
 	if err != nil {
-		ctx.UI.Error("Failed to update %s: %v", profilePath, err)
+		ctx.UI.Error("%s", i18n.Tf("Failed to update %s: %v", "更新 %s 失败：%v", profilePath, err))
 		return 1
 	}
 	if updated {
-		ctx.UI.OK("Configured %s in %s (cached script: %s).", shellName, profilePath, cachePath)
+		ctx.UI.OK("%s", i18n.Tf("Configured %s in %s (cached script: %s).", "已完成 %s 配置：%s（缓存脚本：%s）。", shellName, profilePath, cachePath))
 	} else {
-		ctx.UI.Info("%s is already up to date in %s.", shellName, profilePath)
+		ctx.UI.Info("%s", i18n.Tf("%s is already up to date in %s.", "%s 配置已是最新：%s。", shellName, profilePath))
 	}
-	ctx.UI.Info("Restart your terminal to activate, or run: . \"%s\"", cachePath)
+	ctx.UI.Info("%s . \"%s\"", i18n.T("Restart your terminal to activate, or run:", "重启终端即可生效，或立即执行："), cachePath)
 	return 0
 }
 
@@ -326,18 +327,18 @@ func runMenu(ctx *commands.Context) int {
 		options = append(options, ui.SelectOption{
 			Value: spec.Name,
 			Label: label,
-			Desc:  spec.Summary,
+			Desc:  spec.LocalizedSummary(),
 		})
 		specs = append(specs, spec)
 	}
 
-	selected, ok, err := ctx.UI.SelectOptions("gkit interactive menu", options)
+	selected, ok, err := ctx.UI.SelectOptions(i18n.T("gkit interactive menu", "gkit 交互式命令菜单"), options)
 	if err != nil {
-		ctx.UI.Error("Menu failed: %v", err)
+		ctx.UI.Error("%s", i18n.Tf("Menu failed: %v", "菜单运行失败：%v", err))
 		return 1
 	}
 	if !ok {
-		ctx.UI.Info("Cancelled.")
+		ctx.UI.Info("%s", i18n.T("Cancelled.", "已取消。"))
 		return 0
 	}
 

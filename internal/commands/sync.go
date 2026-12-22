@@ -4,6 +4,7 @@ import (
 	"strings"
 
 	"github.com/haoyinag/gkit/internal/gitx"
+	"github.com/haoyinag/gkit/internal/i18n"
 )
 
 // Merge implements `gkit merge [branch] [--rebase]`.
@@ -132,19 +133,19 @@ func Push(ctx *Context, args []string) int {
 		return status
 	}
 
-	ctx.UI.Warn("Current branch %s has no upstream and origin/%s does not exist yet.", branch, branch)
-	ok, err := ctx.UI.Confirm("Push to origin/" + branch + " and set upstream? (y/N): ")
+	ctx.UI.Warn("%s", i18n.Tf("Current branch %s has no upstream and origin/%s does not exist yet.", "当前分支 %s 尚无上游跟踪，且远端 origin/%s 不存在。", branch, branch))
+	ok, err := ctx.UI.Confirm(i18n.Tf("Push to origin/%s and set upstream? (y/N): ", "是否推送到 origin/%s 并设置上游跟踪？(y/N): ", branch))
 	if err != nil {
-		ctx.UI.Error("Failed to read confirmation: %v", err)
+		ctx.UI.Error("%s", i18n.Tf("Failed to read confirmation: %v", "读取确认输入失败：%v", err))
 		return 1
 	}
 	if !ok {
-		ctx.UI.Info("Push cancelled.")
+		ctx.UI.Info("%s", i18n.T("Push cancelled.", "已取消推送。"))
 		return 1
 	}
 
 	gitArgs := append([]string{"push", "--set-upstream", "origin", branch}, args...)
-	return ctx.RunStep("Push to origin/"+branch+" and set upstream", gitArgs...)
+	return ctx.RunStep(i18n.Tf("Push to origin/%s and set upstream", "推送到 origin/%s 并设置上游", branch), gitArgs...)
 }
 
 // Publish implements `gkit publish [push args...]`.
@@ -177,10 +178,10 @@ func Save(ctx *Context, args []string) int {
 	msg := strings.Join(positional, " ")
 
 	_ = ctx.Git.RunStreamingNoInput("status", "-sb")
-	if code := ctx.RunStepNoInput("Stage all changes", "add", "-A"); code != 0 {
+	if code := ctx.RunStepNoInput(i18n.T("Stage all changes", "暂存全部变更"), "add", "-A"); code != 0 {
 		return code
 	}
-	if code := ctx.RunStepNoInput("Commit changes", "commit", "-m", msg); code != 0 {
+	if code := ctx.RunStepNoInput(i18n.T("Commit changes", "提交变更"), "commit", "-m", msg); code != 0 {
 		return code
 	}
 	if pushAfter {
