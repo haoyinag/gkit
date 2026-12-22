@@ -34,8 +34,8 @@ func NewDefault() *Printer {
 		In:       os.Stdin,
 		Out:      os.Stdout,
 		Err:      os.Stderr,
-		ColorErr: !noColor && isCharDevice(os.Stderr),
-		ColorOut: !noColor && isCharDevice(os.Stdout),
+		ColorErr: !noColor && enableVT(os.Stderr),
+		ColorOut: !noColor && enableVT(os.Stdout),
 	}
 }
 

@@ -41,6 +41,8 @@ func Run(ctx *commands.Context, args []string) int {
 	}
 
 	switch spec.Name {
+	case "current":
+		return commands.Current(ctx, rest)
 	case "base":
 		return commands.Base(ctx, rest)
 	case "new":
@@ -75,6 +77,8 @@ func Run(ctx *commands.Context, args []string) int {
 		return commands.List(ctx, rest)
 	case "menu":
 		return runMenu(ctx)
+	case "setup":
+		return runSetup(ctx, rest)
 	case "init":
 		return runInit(ctx, rest)
 	case "complete":
@@ -114,6 +118,68 @@ func printCommandHelp(ctx *commands.Context, spec registry.CommandSpec) {
 	fmt.Fprintf(ctx.UI.Out, "Usage:        %s\n", spec.Usage)
 	fmt.Fprintf(ctx.UI.Out, "Arguments:    %s\n", spec.ArgRouting)
 	fmt.Fprintf(ctx.UI.Out, "Example:      %s\n", spec.Example)
+}
+
+func runSetup(ctx *commands.Context, args []string) int {
+	shellName := ""
+	opts := shell.InitOptions{
+		WithG:     false,
+		WithCamel: true,
+	}
+	for i := 0; i < len(args); i++ {
+		arg := args[i]
+		switch arg {
+		case "--with-g":
+			opts.WithG = true
+		case "--no-camel":
+			opts.WithCamel = false
+		case "--with-camel":
+			opts.WithCamel = true
+		case "--shell":
+			if i+1 >= len(args) {
+				ctx.UI.Error("Missing value for --shell.")
+				return 1
+			}
+			i++
+			shellName = args[i]
+		default:
+			if strings.HasPrefix(arg, "--shell=") {
+				shellName = strings.TrimPrefix(arg, "--shell=")
+			} else if strings.HasPrefix(arg, "-") {
+				ctx.UI.Error("Unknown flag %q for setup.", arg)
+				return 1
+			} else if shellName == "" {
+				shellName = arg
+			}
+		}
+	}
+
+	if shellName == "" || strings.EqualFold(shellName, "auto") {
+		shellName = shell.DetectShell()
+	}
+
+	profilePath, err := shell.ProfilePath(shellName)
+	if err != nil {
+		ctx.UI.Error("%s.", err.Error())
+		return 1
+	}
+	initLine, err := shell.InitLine(shellName, opts)
+	if err != nil {
+		ctx.UI.Error("%s.", err.Error())
+		return 1
+	}
+	updated, err := shell.UpsertProfileBlock(profilePath, initLine)
+	if err != nil {
+		ctx.UI.Error("Failed to update %s: %v", profilePath, err)
+		return 1
+	}
+	if updated {
+		ctx.UI.OK("Configured %s in %s.", shellName, profilePath)
+	} else {
+		ctx.UI.Info("%s is already up to date in %s.", shellName, profilePath)
+	}
+	ctx.UI.Info("Restart your terminal to activate, or run: %s", initLine)
+	return 0
 }
 
 func runInit(ctx *commands.Context, args []string) int {
@@ -221,7 +287,7 @@ func runMenu(ctx *commands.Context) int {
 		if label == selected {
 			chosen := specs[i]
 			switch chosen.Name {
-			case "base", "copy", "list", "update", "send", "push", "publish", "force", "undo", "log", "graph", "change", "version":
+			case "current", "base", "copy", "list", "update", "send", "push", "publish", "force", "undo", "log", "graph", "change", "version":
 				return Run(ctx, []string{chosen.Name})
 			default:
 				printCommandHelp(ctx, chosen)

@@ -27,6 +27,15 @@ type CommandSpec struct {
 // Commands defines all subcommands in canonical order.
 var Commands = []CommandSpec{
 	{
+		Name:       "current",
+		CamelAlias: "gCurrent",
+		Category:   CategoryBranch,
+		Usage:      "gkit current",
+		Summary:    "Print the current branch name cleanly to stdout",
+		ArgRouting: "No arguments; stdout outputs only the branch name.",
+		Example:    "gkit current",
+	},
+	{
 		Name:       "base",
 		CamelAlias: "gBase",
 		Category:   CategoryBranch,
@@ -181,6 +190,15 @@ var Commands = []CommandSpec{
 		Summary:    "Open interactive command menu (useful in CMD or any terminal)",
 		ArgRouting: "No arguments; lets you pick a command interactively.",
 		Example:    "gkit menu",
+	},
+	{
+		Name:       "setup",
+		CamelAlias: "",
+		Category:   CategoryShell,
+		Usage:      "gkit setup [--shell bash|zsh|powershell] [--with-g] [--no-camel]",
+		Summary:    "Auto-configure shell profile idempotently (no manual editing needed)",
+		ArgRouting: "Writes a fenced init block to the detected shell profile.",
+		Example:    "gkit setup --with-g",
 	},
 	{
 		Name:       "init",

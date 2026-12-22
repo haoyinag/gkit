@@ -35,6 +35,18 @@ Download the archive for your OS and architecture from GitHub Releases and place
 
 ## Shell Integration, Compatibility Layer & Completion
 
+### One-Command Setup (Recommended)
+
+After installing `gkit`, run a single command to configure your shell profile automatically (idempotent, no manual profile editing needed):
+
+```bash
+gkit setup --with-g
+```
+
+Then restart your terminal. `gkit setup` detects Bash, Zsh, or PowerShell automatically and writes a fenced init block to `~/.bashrc`, `~/.zshrc`, or `$PROFILE`.
+
+### Manual Shell Integration (Optional)
+
 `gkit init <shell>` generates completions and optional `gXxxx` camelCase wrappers from the same command registry.
 
 - CamelCase wrappers (`gNew`, `gMerge`, `gLog`, …) are enabled by default; pass `--no-camel` to disable them.
@@ -61,9 +73,9 @@ eval "$(gkit init zsh --with-g)"
 ### PowerShell (`$PROFILE`)
 
 ```powershell
-gkit init powershell | Invoke-Expression
+gkit init powershell | Out-String | Invoke-Expression
 # Or with short `g`:
-gkit init powershell --with-g | Invoke-Expression
+gkit init powershell --with-g | Out-String | Invoke-Expression
 ```
 
 ### Windows CMD
@@ -86,6 +98,7 @@ Core commands work directly (`gkit new`, `gkit change`, `gkit merge`, …), and 
 
 | Subcommand | Compat Alias | Behavior | Where Extra Arguments Go |
 |---|---|---|---|
+| `gkit current` | `gCurrent` | Print the current branch name cleanly to `stdout`. Exits non-zero on detached HEAD. | None (`stdout` is strictly the branch name). |
 | `gkit base` | `gBase` | Print `branch.<current>.base`, or infer from `HEAD` reflog. Exits non-zero if unknown. | None (`stdout` is strictly the branch name). |
 | `gkit new <branch> [base]` | `gNew` | Confirm and create branch, record base, handle single local ref-path conflict by archiving to `archive/<old>`, optionally push. | Reads `<branch>` and optional `[base]` only. |
 | `gkit change [branch]` | `gChange` | Switch local branch, track from `origin`, open interactive local picker when omitted, or delegate `-b` to `new`. | `-b` forwards remaining args to `new`. |

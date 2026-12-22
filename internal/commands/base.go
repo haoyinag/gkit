@@ -51,3 +51,14 @@ func Base(ctx *Context, _ []string) int {
 	fmt.Fprintln(ctx.UI.Out, base)
 	return 0
 }
+
+// Current implements `gkit current`. Outputs only the current branch name on stdout.
+func Current(ctx *Context, _ []string) int {
+	branch, err := ctx.Git.CurrentBranch()
+	if err != nil || branch == "" {
+		ctx.UI.Error("Cannot determine current branch (detached HEAD or not a git repository).")
+		return 1
+	}
+	fmt.Fprintln(ctx.UI.Out, branch)
+	return 0
+}

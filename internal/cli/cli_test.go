@@ -11,6 +11,7 @@ import (
 	"github.com/haoyinag/gkit/internal/cli"
 	"github.com/haoyinag/gkit/internal/commands"
 	"github.com/haoyinag/gkit/internal/gitx"
+	"github.com/haoyinag/gkit/internal/shell"
 	"github.com/haoyinag/gkit/internal/ui"
 )
 
@@ -89,9 +90,15 @@ func (e *testEnv) run(stdin string, args ...string) (int, string, string) {
 func TestBaseRecordedAndReflogFallback(t *testing.T) {
 	env := setupGitEnv(t)
 
+	// `gkit current` prints current branch cleanly to stdout.
+	code, out, stderr := env.run("", "current")
+	if code != 0 || strings.TrimSpace(out) != "main" || stderr != "" {
+		t.Fatalf("expected current 'main' (code 0, empty stderr), got code=%d out=%q err=%q", code, out, stderr)
+	}
+
 	// Create branch via plain git checkout -b so only reflog exists.
 	mustGit(t, env.workDir, "checkout", "-b", "feature/alex/reflog-only")
-	code, out, _ := env.run("", "base")
+	code, out, _ = env.run("", "base")
 	if code != 0 || strings.TrimSpace(out) != "main" {
 		t.Fatalf("expected reflog fallback 'main' (code 0), got code=%d out=%q", code, out)
 	}
@@ -103,12 +110,45 @@ func TestBaseRecordedAndReflogFallback(t *testing.T) {
 		t.Fatalf("expected recorded base 'release/v1', got code=%d out=%q", code, out)
 	}
 
-	// Detached HEAD fails non-zero and keeps stdout empty.
+	// Detached HEAD fails non-zero and keeps stdout empty for both `base` and `current`.
 	head := mustGit(t, env.workDir, "rev-parse", "HEAD")
 	mustGit(t, env.workDir, "checkout", "--detach", head)
-	code, out, stderr := env.run("", "base")
+	code, out, stderr = env.run("", "base")
 	if code == 0 || out != "" || stderr == "" {
 		t.Fatalf("expected non-zero exit with clean stdout on detached HEAD, got code=%d out=%q err=%q", code, out, stderr)
+	}
+	code, out, stderr = env.run("", "current")
+	if code == 0 || out != "" || stderr == "" {
+		t.Fatalf("expected current to fail on detached HEAD with clean stdout, got code=%d out=%q err=%q", code, out, stderr)
+	}
+}
+
+func TestSetupUpsertProfileBlockIdempotent(t *testing.T) {
+	profile := filepath.Join(t.TempDir(), "profile.ps1")
+	line1 := "gkit init powershell | Out-String | Invoke-Expression"
+	line2 := "gkit init powershell --with-g | Out-String | Invoke-Expression"
+
+	updated, err := shell.UpsertProfileBlock(profile, line1)
+	if err != nil || !updated {
+		t.Fatalf("first upsert expected updated=true, got updated=%v err=%v", updated, err)
+	}
+	// Second identical call should be a no-op.
+	updated, err = shell.UpsertProfileBlock(profile, line1)
+	if err != nil || updated {
+		t.Fatalf("second identical upsert expected updated=false, got updated=%v err=%v", updated, err)
+	}
+	// Updating flags replaces the fenced block in place without duplicating.
+	updated, err = shell.UpsertProfileBlock(profile, line2)
+	if err != nil || !updated {
+		t.Fatalf("updated flags upsert expected updated=true, got updated=%v err=%v", updated, err)
+	}
+	raw, err := os.ReadFile(profile)
+	if err != nil {
+		t.Fatalf("read profile: %v", err)
+	}
+	content := string(raw)
+	if strings.Count(content, "# >>> gkit initialize >>>") != 1 || !strings.Contains(content, line2) {
+		t.Fatalf("unexpected profile content:\n%s", content)
 	}
 }
 
