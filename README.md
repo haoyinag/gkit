@@ -1,0 +1,144 @@
+# gkit
+
+A fast, zero-dependency, cross-platform Git workflow CLI written in Go.
+
+`gkit` wraps your system `git` binary—reusing your existing Git config, credentials, and SSH setup—while adding branch base tracking, ref-path conflict archiving, smart upstream pushing, and low-latency shell completions across Windows, macOS, and Linux.
+
+## Why `gkit`?
+
+- **One binary, all platforms**: Works natively in Windows CMD, PowerShell, Git Bash, macOS/Linux Bash, and Zsh.
+- **No command-name collision by default**: Uses `gkit` as the primary executable (avoiding collisions with `alias g='git'`, `voidint/g`, or `Equationzhao/g`), while letting you opt into `g` and camelCase wrappers (`gNew`, `gMerge`, `gLog`, …) via `gkit init`.
+- **Branch base tracking (`branch.<name>.base`)**: Records the base branch on creation and falls back to `HEAD` reflog when missing, so `gkit merge` knows what to sync from.
+- **Script-friendly output**: Machine-readable output (like `gkit base`) writes cleanly to `stdout`; progress and errors go to `stderr`; redirected output and `NO_COLOR` automatically use plain text.
+- **Zero-lag completion**: Native shell completions and inline numbered menus—no `fzf` startup delay, fullscreen flicker, or terminal DSR stalls on Windows Git Bash.
+
+---
+
+## Installation
+
+### From Source (Go 1.22+)
+
+```bash
+go install github.com/haoyinag/gkit/cmd/gkit@latest
+```
+
+### Prebuilt Binaries
+
+Download the archive for your OS and architecture from GitHub Releases and place `gkit` (or `gkit.exe`) on your `PATH`.
+
+### Upgrading
+
+- With `go install`: re-run `go install github.com/haoyinag/gkit/cmd/gkit@latest`.
+- With release binaries: replace the executable on your `PATH` with the newer release and restart your shell.
+
+---
+
+## Shell Integration, Compatibility Layer & Completion
+
+`gkit init <shell>` generates completions and optional `gXxxx` camelCase wrappers from the same command registry.
+
+- CamelCase wrappers (`gNew`, `gMerge`, `gLog`, …) are enabled by default; pass `--no-camel` to disable them.
+- Short `g` alias is opt-in via `--with-g` so it never silently shadows an existing `g` command.
+
+### Bash / Windows Git Bash (`~/.bashrc`)
+
+```bash
+eval "$(gkit init bash)"
+# Or also enable the short `g` command:
+eval "$(gkit init bash --with-g)"
+```
+
+On Windows Git Bash, multiple matches open an inline numbered menu; selecting an item only fills the command line (press Enter again to run, or empty Enter to cancel).
+
+### Zsh (`~/.zshrc`)
+
+```zsh
+eval "$(gkit init zsh)"
+# Or with short `g`:
+eval "$(gkit init zsh --with-g)"
+```
+
+### PowerShell (`$PROFILE`)
+
+```powershell
+gkit init powershell | Invoke-Expression
+# Or with short `g`:
+gkit init powershell --with-g | Invoke-Expression
+```
+
+### Windows CMD
+
+Core commands work directly (`gkit new`, `gkit change`, `gkit merge`, …), and `gkit menu` opens an interactive command picker inside CMD.
+
+- Optional `doskey` macros:
+  ```bat
+  gkit init cmd --with-g > %USERPROFILE%\gkit-doskey.cmd
+  call %USERPROFILE%\gkit-doskey.cmd
+  ```
+- Optional rich Tab completion with [Clink](https://chrisant996.github.io/clink/):
+  ```bat
+  gkit init clink --with-g > %LOCALAPPDATA%\clink\gkit.lua
+  ```
+
+---
+
+## Command Reference & Argument Routing
+
+| Subcommand | Compat Alias | Behavior | Where Extra Arguments Go |
+|---|---|---|---|
+| `gkit base` | `gBase` | Print `branch.<current>.base`, or infer from `HEAD` reflog. Exits non-zero if unknown. | None (`stdout` is strictly the branch name). |
+| `gkit new <branch> [base]` | `gNew` | Confirm and create branch, record base, handle single local ref-path conflict by archiving to `archive/<old>`, optionally push. | Reads `<branch>` and optional `[base]` only. |
+| `gkit change [branch]` | `gChange` | Switch local branch, track from `origin`, open interactive local picker when omitted, or delegate `-b` to `new`. | `-b` forwards remaining args to `new`. |
+| `gkit local <branch>` | `gLocal` | Create and switch to a local branch from `HEAD` without querying `origin`. | Reads `<branch>` only. |
+| `gkit merge [branch] [--rebase]` | `gMerge` | Fetch `origin/<branch>` (defaults to `gkit base`) and merge or rebase `FETCH_HEAD`. | Accepts optional branch and `--rebase`; fetch/merge flags are fixed. |
+| `gkit update [pull args...]` | `gUpdate` | Run `git fetch origin`, then `git pull`. | Extra args pass **only** to step 2 (`git pull`). |
+| `gkit log [author] [count]` | `gLog` | Show current branch commits by author name/email (default 10). Single number sets count. | Default author: `GKIT_LOG_AUTHOR` > `git config gkit.log.author` > `user.name` > `user.email`. |
+| `gkit pick <args...>` | `gPick` | Wrap `git cherry-pick`. First arg `-c`/`-a`/`-q` maps to `--continue`/`--abort`/`--quit`. | Remaining args pass verbatim to `git cherry-pick`. |
+| `gkit send [args...]` | `gSend` | Pass through to `git push`. | All args pass verbatim to `git push`. |
+| `gkit push [args...]` | `gPush` | Smart push: uses upstream if set; sets upstream if `origin/<branch>` exists; asks before creating a new remote branch. | Passed to `git push` (with `origin <branch>` pre-filled when no upstream exists). |
+| `gkit publish [args...]` | `gPublish` | Explicitly push `HEAD` to `origin` and set upstream. | Appended to `git push -u origin HEAD`. |
+| `gkit force [args...]` | `gForce` | Safe force push with `--force-with-lease`. | Appended to `git push --force-with-lease`. |
+| `gkit graph [count]` | `gGraph` | Compact commit graph across all refs (default 10). | First arg sets max count. |
+| `gkit undo` | `gUndo` | Soft-reset last commit (`git reset --soft HEAD~1`). | None. |
+| `gkit copy` | `gCopy` | Copy current branch name to system clipboard (no trailing newline). | None. |
+| `gkit list` | `gList` | Print all commands, aliases, argument routing, and examples. | None. |
+| `gkit menu` | `gMenu` | Open interactive command menu (great for CMD). | None. |
+
+---
+
+## Examples
+
+```bash
+# Create a feature branch from main, record base, and optionally push
+gkit new feature/alex/billing-v2 main
+
+# Sync current branch with its recorded base using rebase
+gkit merge --rebase
+
+# Fetch origin, then fast-forward pull only
+gkit update --ff-only --verbose
+
+# Inspect your last 5 commits on the current branch
+gkit log 5
+
+# Inspect Maya's last 8 commits
+gkit log maya 8
+
+# Continue an in-progress cherry-pick
+gkit pick -c
+```
+
+## Migration from Legacy Bash Functions
+
+If you are migrating from personal `gNew` / `gMerge` / `gLog` Bash functions:
+
+1. Existing `branch.<name>.base` entries in `.git/config` are read automatically—no migration needed.
+2. Add `eval "$(gkit init bash)"` to `~/.bashrc` to keep using `gNew`, `gMerge`, `gChange`, `gLog`, `gPush`, etc.
+3. Optional: configure a default log author if you don't want to use `git config user.name`:
+   ```bash
+   git config --global gkit.log.author "Alex Rivera"
+   ```
+
+## License
+
+MIT (see [LICENSE](./LICENSE)).

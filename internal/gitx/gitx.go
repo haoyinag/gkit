@@ -1,0 +1,169 @@
+package gitx
+
+import (
+	"bytes"
+	"errors"
+	"io"
+	"os/exec"
+	"strings"
+)
+
+// ExitError carries the underlying process exit code from git.
+type ExitError struct {
+	Code int
+	Err  error
+}
+
+func (e *ExitError) Error() string {
+	if e.Err != nil {
+		return e.Err.Error()
+	}
+	return "git command failed"
+}
+
+func (e *ExitError) Unwrap() error {
+	return e.Err
+}
+
+// ExitCode extracts an integer exit code from err (defaulting to 1 for non-nil errors).
+func ExitCode(err error) int {
+	if err == nil {
+		return 0
+	}
+	var ee *ExitError
+	if errors.As(err, &ee) && ee.Code != 0 {
+		return ee.Code
+	}
+	var execErr *exec.ExitError
+	if errors.As(err, &execErr) {
+		return execErr.ExitCode()
+	}
+	return 1
+}
+
+// Runner executes system git commands while inheriting user config, credentials, and SSH.
+type Runner struct {
+	Dir string
+	In  io.Reader
+	Out io.Writer
+	Err io.Writer
+}
+
+func (r *Runner) command(args ...string) *exec.Cmd {
+	cmd := exec.Command("git", args...)
+	if r.Dir != "" {
+		cmd.Dir = r.Dir
+	}
+	return cmd
+}
+
+// RunStreaming runs git attached to the runner's standard streams.
+func (r *Runner) RunStreaming(args ...string) error {
+	cmd := r.command(args...)
+	cmd.Stdin = r.In
+	cmd.Stdout = r.Out
+	cmd.Stderr = r.Err
+	if err := cmd.Run(); err != nil {
+		return &ExitError{Code: ExitCode(err), Err: err}
+	}
+	return nil
+}
+
+// Capture runs git and returns trimmed stdout. Stderr is captured separately and suppressed on success.
+func (r *Runner) Capture(args ...string) (string, error) {
+	cmd := r.command(args...)
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout = &stdout
+	cmd.Stderr = &stderr
+	if err := cmd.Run(); err != nil {
+		return strings.TrimSpace(stdout.String()), &ExitError{Code: ExitCode(err), Err: err}
+	}
+	return strings.TrimSpace(stdout.String()), nil
+}
+
+// CaptureLines runs git and returns non-empty stdout lines (preserving exact line content).
+func (r *Runner) CaptureLines(args ...string) ([]string, error) {
+	cmd := r.command(args...)
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout = &stdout
+	cmd.Stderr = &stderr
+	if err := cmd.Run(); err != nil {
+		return nil, &ExitError{Code: ExitCode(err), Err: err}
+	}
+	raw := strings.ReplaceAll(stdout.String(), "\r\n", "\n")
+	raw = strings.TrimSuffix(raw, "\n")
+	if raw == "" {
+		return nil, nil
+	}
+	return strings.Split(raw, "\n"), nil
+}
+
+// Quiet runs git discarding both stdout and stderr, returning any ExitError.
+func (r *Runner) Quiet(args ...string) error {
+	cmd := r.command(args...)
+	cmd.Stdout = io.Discard
+	cmd.Stderr = io.Discard
+	if err := cmd.Run(); err != nil {
+		return &ExitError{Code: ExitCode(err), Err: err}
+	}
+	return nil
+}
+
+func (r *Runner) IsWorkTree() bool {
+	out, err := r.Capture("rev-parse", "--is-inside-work-tree")
+	return err == nil && out == "true"
+}
+
+func (r *Runner) CurrentBranch() (string, error) {
+	return r.Capture("branch", "--show-current")
+}
+
+func (r *Runner) ConfigGet(key string) (string, error) {
+	return r.Capture("config", "--get", key)
+}
+
+func (r *Runner) ConfigSetLocal(key, value string) error {
+	return r.Quiet("config", "--local", key, value)
+}
+
+func (r *Runner) CheckRefFormat(branch string) error {
+	return r.Quiet("check-ref-format", "--branch", branch)
+}
+
+func (r *Runner) LocalBranches() ([]string, error) {
+	return r.CaptureLines("for-each-ref", "--format=%(refname:lstrip=2)", "refs/heads/")
+}
+
+func (r *Runner) LocalBranchesByDate() ([]string, error) {
+	return r.CaptureLines("for-each-ref", "--sort=-committerdate", "--format=%(refname:short)", "refs/heads")
+}
+
+func (r *Runner) LocalBranchExists(branch string) bool {
+	return r.Quiet("show-ref", "--verify", "--quiet", "refs/heads/"+branch) == nil
+}
+
+// RemoteBranchExists checks origin for refs/heads/<branch>.
+// Returns (true, 0, nil) if present, (false, 2, nil) if absent, or (false, code, err) on query failure.
+func (r *Runner) RemoteBranchExists(branch string) (bool, int, error) {
+	err := r.Quiet("ls-remote", "--exit-code", "--heads", "origin", "refs/heads/"+branch)
+	if err == nil {
+		return true, 0, nil
+	}
+	code := ExitCode(err)
+	if code == 2 {
+		return false, 2, nil
+	}
+	return false, code, err
+}
+
+func (r *Runner) HasUpstream() bool {
+	return r.Quiet("rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{upstream}") == nil
+}
+
+func (r *Runner) ReflogSubjects() ([]string, error) {
+	return r.CaptureLines("reflog", "show", "--format=%gs", "HEAD")
+}
+
+func (r *Runner) RevParseCommit(ref string) (string, error) {
+	return r.Capture("rev-parse", "--verify", "--end-of-options", ref+"^{commit}")
+}

@@ -1,0 +1,233 @@
+package cli
+
+import (
+	"fmt"
+	"strings"
+
+	"github.com/haoyinag/gkit/internal/commands"
+	"github.com/haoyinag/gkit/internal/registry"
+	"github.com/haoyinag/gkit/internal/shell"
+)
+
+// Version is overridden at build time via -ldflags "-X github.com/haoyinag/gkit/internal/cli.Version=..."
+var Version = "0.1.0-dev"
+
+// Run executes gkit with the given arguments and returns the process exit code.
+func Run(ctx *commands.Context, args []string) int {
+	if len(args) == 0 {
+		return commands.List(ctx, nil)
+	}
+
+	sub := args[0]
+	rest := args[1:]
+
+	switch strings.ToLower(sub) {
+	case "-h", "--help", "help":
+		return runHelp(ctx, rest)
+	case "-v", "--version", "version":
+		fmt.Fprintf(ctx.UI.Out, "gkit %s\n", Version)
+		return 0
+	}
+
+	spec, ok := registry.Find(sub)
+	if !ok {
+		ctx.UI.Error("Unknown command %q. Run `gkit list` to see available commands.", sub)
+		return 2
+	}
+
+	if hasHelpFlag(rest) && spec.Name != "send" && spec.Name != "push" && spec.Name != "publish" && spec.Name != "force" && spec.Name != "update" && spec.Name != "pick" {
+		printCommandHelp(ctx, spec)
+		return 0
+	}
+
+	switch spec.Name {
+	case "base":
+		return commands.Base(ctx, rest)
+	case "new":
+		return commands.New(ctx, rest)
+	case "change":
+		return commands.Change(ctx, rest)
+	case "local":
+		return commands.Local(ctx, rest)
+	case "copy":
+		return commands.Copy(ctx, rest)
+	case "merge":
+		return commands.Merge(ctx, rest)
+	case "update":
+		return commands.Update(ctx, rest)
+	case "pick":
+		return commands.Pick(ctx, rest)
+	case "send":
+		return commands.Send(ctx, rest)
+	case "push":
+		return commands.Push(ctx, rest)
+	case "publish":
+		return commands.Publish(ctx, rest)
+	case "force":
+		return commands.Force(ctx, rest)
+	case "log":
+		return commands.Log(ctx, rest)
+	case "graph":
+		return commands.Graph(ctx, rest)
+	case "undo":
+		return commands.Undo(ctx, rest)
+	case "list":
+		return commands.List(ctx, rest)
+	case "menu":
+		return runMenu(ctx)
+	case "init":
+		return runInit(ctx, rest)
+	case "complete":
+		return runComplete(ctx, rest)
+	default:
+		ctx.UI.Error("Command %q is not wired.", spec.Name)
+		return 1
+	}
+}
+
+func hasHelpFlag(args []string) bool {
+	for _, a := range args {
+		if a == "-h" || a == "--help" {
+			return true
+		}
+	}
+	return false
+}
+
+func runHelp(ctx *commands.Context, args []string) int {
+	if len(args) > 0 {
+		if spec, ok := registry.Find(args[0]); ok {
+			printCommandHelp(ctx, spec)
+			return 0
+		}
+		ctx.UI.Error("Unknown command %q.", args[0])
+		return 2
+	}
+	return commands.List(ctx, nil)
+}
+
+func printCommandHelp(ctx *commands.Context, spec registry.CommandSpec) {
+	fmt.Fprintf(ctx.UI.Out, "%s — %s\n", spec.Name, spec.Summary)
+	if spec.CamelAlias != "" {
+		fmt.Fprintf(ctx.UI.Out, "Compat alias: %s\n", spec.CamelAlias)
+	}
+	fmt.Fprintf(ctx.UI.Out, "Usage:        %s\n", spec.Usage)
+	fmt.Fprintf(ctx.UI.Out, "Arguments:    %s\n", spec.ArgRouting)
+	fmt.Fprintf(ctx.UI.Out, "Example:      %s\n", spec.Example)
+}
+
+func runInit(ctx *commands.Context, args []string) int {
+	if len(args) == 0 {
+		ctx.UI.Info("Usage: gkit init <bash|zsh|powershell|cmd|clink> [--with-g] [--no-camel]")
+		return 1
+	}
+	shellName := ""
+	opts := shell.InitOptions{
+		WithG:     false,
+		WithCamel: true,
+	}
+	for _, arg := range args {
+		switch arg {
+		case "--with-g":
+			opts.WithG = true
+		case "--no-camel":
+			opts.WithCamel = false
+		case "--with-camel":
+			opts.WithCamel = true
+		default:
+			if strings.HasPrefix(arg, "-") {
+				ctx.UI.Error("Unknown flag %q for init.", arg)
+				return 1
+			}
+			if shellName == "" {
+				shellName = arg
+			}
+		}
+	}
+	if shellName == "" {
+		ctx.UI.Error("Missing shell name (bash, zsh, powershell, cmd, clink).")
+		return 1
+	}
+	script, err := shell.GenerateInit(shellName, opts)
+	if err != nil {
+		ctx.UI.Error("%s.", err.Error())
+		return 1
+	}
+	fmt.Fprint(ctx.UI.Out, script)
+	return 0
+}
+
+func runComplete(ctx *commands.Context, args []string) int {
+	camel := false
+	branches := false
+	prefix := ""
+
+	for _, arg := range args {
+		switch arg {
+		case "--camel":
+			camel = true
+		case "--branches":
+			branches = true
+		default:
+			if !strings.HasPrefix(arg, "-") && prefix == "" {
+				prefix = arg
+			}
+		}
+	}
+
+	if branches {
+		local, err := ctx.Git.LocalBranches()
+		if err != nil {
+			return 0
+		}
+		lower := strings.ToLower(prefix)
+		for _, b := range local {
+			if strings.HasPrefix(strings.ToLower(b), lower) {
+				fmt.Fprintln(ctx.UI.Out, b)
+			}
+		}
+		return 0
+	}
+
+	for _, c := range shell.MatchCandidates(prefix, camel) {
+		fmt.Fprintln(ctx.UI.Out, c)
+	}
+	return 0
+}
+
+func runMenu(ctx *commands.Context) int {
+	var labels []string
+	var specs []registry.CommandSpec
+	for _, spec := range registry.Commands {
+		if spec.Name == "menu" || spec.Name == "complete" || spec.Name == "init" {
+			continue
+		}
+		label := fmt.Sprintf("%-10s %s", spec.Name, spec.Summary)
+		labels = append(labels, label)
+		specs = append(specs, spec)
+	}
+
+	selected, ok, err := ctx.UI.SelectItem("gkit interactive menu", labels)
+	if err != nil {
+		ctx.UI.Error("Menu failed: %v", err)
+		return 1
+	}
+	if !ok {
+		ctx.UI.Info("Cancelled.")
+		return 0
+	}
+
+	for i, label := range labels {
+		if label == selected {
+			chosen := specs[i]
+			switch chosen.Name {
+			case "base", "copy", "list", "update", "send", "push", "publish", "force", "undo", "log", "graph", "change", "version":
+				return Run(ctx, []string{chosen.Name})
+			default:
+				printCommandHelp(ctx, chosen)
+				return 0
+			}
+		}
+	}
+	return 0
+}

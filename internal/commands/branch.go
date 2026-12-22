@@ -1,0 +1,210 @@
+package commands
+
+import (
+	"strings"
+
+	"github.com/haoyinag/gkit/internal/gitx"
+)
+
+// New implements `gkit new <new-branch> [base]`.
+func New(ctx *Context, args []string) int {
+	if len(args) == 0 || strings.TrimSpace(args[0]) == "" {
+		ctx.UI.Info("Usage: gkit new <new-branch> [base]")
+		return 1
+	}
+
+	branch := args[0]
+	base := ""
+	if len(args) >= 2 {
+		base = args[1]
+	} else {
+		cur, err := ctx.Git.CurrentBranch()
+		if err != nil || cur == "" {
+			ctx.UI.Error("Cannot determine current branch; please specify [base] explicitly.")
+			return 1
+		}
+		base = cur
+	}
+
+	if err := ctx.Git.CheckRefFormat(branch); err != nil {
+		ctx.UI.Error("Invalid branch name: %s.", branch)
+		return gitx.ExitCode(err)
+	}
+
+	refs, err := ctx.Git.LocalBranches()
+	if err != nil {
+		ctx.UI.Error("Failed to list local branches.")
+		return gitx.ExitCode(err)
+	}
+
+	normalize := func(s string) string {
+		if ctx.CaseInsensitiveFS {
+			return strings.ToLower(s)
+		}
+		return s
+	}
+
+	requested := normalize(branch)
+	var conflicts []string
+	for _, existing := range refs {
+		candidate := normalize(existing)
+		if requested == candidate {
+			ctx.UI.Error("Local branch %s already exists.", existing)
+			return 1
+		}
+		if strings.HasPrefix(requested, candidate+"/") || strings.HasPrefix(candidate, requested+"/") {
+			ctx.UI.Warn("New branch %s conflicts with local ref path %s.", branch, existing)
+			conflicts = append(conflicts, existing)
+		}
+	}
+
+	if len(conflicts) > 1 {
+		ctx.UI.Error("Multiple local branches conflict with %s (%s). Archive or rename them manually first.", branch, strings.Join(conflicts, ", "))
+		return 1
+	}
+
+	existsRemote, status, err := ctx.Git.RemoteBranchExists(branch)
+	if existsRemote {
+		ctx.UI.Error("Remote branch origin/%s already exists.", branch)
+		return 1
+	}
+	if err != nil && status != 2 {
+		ctx.UI.Error("Failed to query origin for %s (exit code %d).", branch, status)
+		return status
+	}
+
+	ctx.UI.Info("Create branch %s -> %s", base, branch)
+	startPoint := base
+
+	if len(conflicts) == 1 {
+		existing := conflicts[0]
+		archive := "archive/" + strings.ReplaceAll(existing, "/", "-")
+		resolvedCommit, err := ctx.Git.RevParseCommit(base)
+		if err != nil {
+			ctx.UI.Error("Cannot resolve base commit %s.", base)
+			return gitx.ExitCode(err)
+		}
+		startPoint = resolvedCommit
+
+		ctx.UI.Warn("Will rename local branch %s -> %s to preserve its commits.", existing, archive)
+		ok, err := ctx.UI.Confirm("Archive conflicting branch and continue? (y/N): ")
+		if err != nil {
+			ctx.UI.Error("Failed to read confirmation: %v", err)
+			return 1
+		}
+		if !ok {
+			ctx.UI.Info("Branch creation cancelled.")
+			return 0
+		}
+
+		if code := ctx.RunStep("Archive "+existing+" -> "+archive, "branch", "-m", "--", existing, archive); code != 0 {
+			return code
+		}
+		if base == existing {
+			base = archive
+		}
+		if code := ctx.RunStep("Create and switch to "+branch, "checkout", "-b", branch, startPoint); code != 0 {
+			if rbErr := ctx.Git.Quiet("branch", "-m", "--", archive, existing); rbErr != nil {
+				ctx.UI.Error("Rollback failed; original commits remain on %s.", archive)
+			}
+			return code
+		}
+	} else {
+		ok, err := ctx.UI.Confirm("Confirm creating branch? (y/N): ")
+		if err != nil {
+			ctx.UI.Error("Failed to read confirmation: %v", err)
+			return 1
+		}
+		if !ok {
+			ctx.UI.Info("Branch creation cancelled.")
+			return 0
+		}
+		if code := ctx.RunStep("Create and switch to "+branch, "checkout", "-b", branch, startPoint); code != 0 {
+			return code
+		}
+	}
+
+	if err := ctx.Git.ConfigSetLocal("branch."+branch+".base", base); err != nil {
+		ctx.UI.Error("Created branch %s, but failed to record branch.%s.base.", branch, branch)
+		return gitx.ExitCode(err)
+	}
+	ctx.UI.OK("Created and switched to %s (base: %s).", branch, base)
+
+	pushOK, err := ctx.UI.Confirm("Push to origin and set upstream? (y/N): ")
+	if err != nil {
+		ctx.UI.Error("Failed to read push confirmation: %v", err)
+		return 1
+	}
+	if pushOK {
+		return ctx.RunStep("Push to origin/"+branch+" and set upstream", "push", "-u", "origin", branch)
+	}
+	ctx.UI.Info("Not pushed. Run later: git push -u origin %s", branch)
+	return 0
+}
+
+// Change implements `gkit change [branch]` and `gkit change -b <new-branch> [base]`.
+func Change(ctx *Context, args []string) int {
+	if len(args) == 0 {
+		branches, err := ctx.Git.LocalBranchesByDate()
+		if err != nil {
+			ctx.UI.Error("Failed to list local branches.")
+			return gitx.ExitCode(err)
+		}
+		if len(branches) == 0 {
+			ctx.UI.Info("No local branches available to switch.")
+			return 0
+		}
+		selected, ok, err := ctx.UI.SelectItem("Select local branch", branches)
+		if err != nil {
+			ctx.UI.Error("Branch selection failed: %v", err)
+			return 1
+		}
+		if !ok || selected == "" {
+			ctx.UI.Info("No branch selected.")
+			return 0
+		}
+		return ctx.RunStep("Switch to "+selected, "checkout", selected)
+	}
+
+	if args[0] == "-b" {
+		return New(ctx, args[1:])
+	}
+
+	branch := args[0]
+	if err := ctx.Git.CheckRefFormat(branch); err != nil {
+		ctx.UI.Error("Invalid branch name: %s.", branch)
+		return gitx.ExitCode(err)
+	}
+
+	if ctx.Git.LocalBranchExists(branch) {
+		return ctx.RunStep("Switch to "+branch, "checkout", branch)
+	}
+
+	existsRemote, status, err := ctx.Git.RemoteBranchExists(branch)
+	if existsRemote {
+		refspec := "refs/heads/" + branch + ":refs/remotes/origin/" + branch
+		if code := ctx.RunStep("Fetch origin/"+branch, "fetch", "origin", refspec); code != 0 {
+			return code
+		}
+		return ctx.RunStep("Switch to "+branch+" and track origin/"+branch, "checkout", "--track", "-b", branch, "origin/"+branch)
+	}
+	if status == 2 {
+		ctx.UI.Error("Branch %s not found locally or on origin.", branch)
+		return 2
+	}
+	ctx.UI.Error("Failed to query origin for %s: %v", branch, err)
+	return status
+}
+
+// Local implements `gkit local <new-branch>`.
+func Local(ctx *Context, args []string) int {
+	if len(args) == 0 || strings.TrimSpace(args[0]) == "" {
+		ctx.UI.Info("Usage: gkit local <new-branch>")
+		return 1
+	}
+	current, _ := ctx.Git.CurrentBranch()
+	if current == "" {
+		current = "HEAD"
+	}
+	return ctx.RunStep("Create and switch to "+args[0]+" from "+current, "checkout", "-b", args[0])
+}

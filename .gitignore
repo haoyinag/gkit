@@ -1,0 +1,13 @@
+# Build outputs
+/bin/
+/dist/
+*.exe
+*.out
+*.test
+coverage.txt
+
+# Editor / OS
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/

@@ -1,0 +1,351 @@
+package cli_test
+
+import (
+	"bytes"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/haoyinag/gkit/internal/cli"
+	"github.com/haoyinag/gkit/internal/commands"
+	"github.com/haoyinag/gkit/internal/gitx"
+	"github.com/haoyinag/gkit/internal/ui"
+)
+
+type testEnv struct {
+	t         *testing.T
+	workDir   string
+	originDir string
+}
+
+func setupGitEnv(t *testing.T) *testEnv {
+	t.Helper()
+	root := t.TempDir()
+	originDir := filepath.Join(root, "origin.git")
+	workDir := filepath.Join(root, "work")
+
+	mustGit(t, root, "init", "--bare", originDir)
+	mustGit(t, root, "init", "-b", "main", workDir)
+	mustGit(t, workDir, "config", "user.name", "Alex Rivera")
+	mustGit(t, workDir, "config", "user.email", "alex@example.com")
+	mustGit(t, workDir, "remote", "add", "origin", originDir)
+
+	writeTestFile(t, filepath.Join(workDir, "README.md"), "initial\n")
+	mustGit(t, workDir, "add", "README.md")
+	mustGit(t, workDir, "commit", "-m", "chore: initial commit")
+	mustGit(t, workDir, "push", "-u", "origin", "main")
+
+	return &testEnv{t: t, workDir: workDir, originDir: originDir}
+}
+
+func mustGit(t *testing.T, dir string, args ...string) string {
+	t.Helper()
+	cmd := exec.Command("git", args...)
+	cmd.Dir = dir
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("git %v in %s failed: %v\n%s", args, dir, err, string(out))
+	}
+	return strings.TrimSpace(string(out))
+}
+
+func writeTestFile(t *testing.T, path, content string) {
+	t.Helper()
+	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+		t.Fatalf("write %s: %v", path, err)
+	}
+}
+
+func (e *testEnv) run(stdin string, args ...string) (int, string, string) {
+	e.t.Helper()
+	var stdout, stderr bytes.Buffer
+	in := strings.NewReader(stdin)
+	printer := &ui.Printer{
+		In:       in,
+		Out:      &stdout,
+		Err:      &stderr,
+		ColorErr: false,
+		ColorOut: false,
+	}
+	ctx := &commands.Context{
+		Git: &gitx.Runner{
+			Dir: e.workDir,
+			In:  in,
+			Out: &stdout,
+			Err: &stderr,
+		},
+		UI:                printer,
+		CaseInsensitiveFS: true,
+		CopyClipboard: func(s string) error {
+			return nil
+		},
+	}
+	code := cli.Run(ctx, args)
+	return code, stdout.String(), stderr.String()
+}
+
+func TestBaseRecordedAndReflogFallback(t *testing.T) {
+	env := setupGitEnv(t)
+
+	// Create branch via plain git checkout -b so only reflog exists.
+	mustGit(t, env.workDir, "checkout", "-b", "feature/alex/reflog-only")
+	code, out, _ := env.run("", "base")
+	if code != 0 || strings.TrimSpace(out) != "main" {
+		t.Fatalf("expected reflog fallback 'main' (code 0), got code=%d out=%q", code, out)
+	}
+
+	// Explicit branch.<name>.base takes precedence over reflog.
+	mustGit(t, env.workDir, "config", "--local", "branch.feature/alex/reflog-only.base", "release/v1")
+	code, out, _ = env.run("", "base")
+	if code != 0 || strings.TrimSpace(out) != "release/v1" {
+		t.Fatalf("expected recorded base 'release/v1', got code=%d out=%q", code, out)
+	}
+
+	// Detached HEAD fails non-zero and keeps stdout empty.
+	head := mustGit(t, env.workDir, "rev-parse", "HEAD")
+	mustGit(t, env.workDir, "checkout", "--detach", head)
+	code, out, stderr := env.run("", "base")
+	if code == 0 || out != "" || stderr == "" {
+		t.Fatalf("expected non-zero exit with clean stdout on detached HEAD, got code=%d out=%q err=%q", code, out, stderr)
+	}
+}
+
+func TestNewCreateCancelArchiveAndMultiConflict(t *testing.T) {
+	env := setupGitEnv(t)
+
+	// 1. Cancel creation.
+	code, _, _ := env.run("n\n", "new", "feature/alex/cancelled")
+	if code != 0 {
+		t.Fatalf("expected cancel to exit 0, got %d", code)
+	}
+	if got := mustGit(t, env.workDir, "branch", "--show-current"); got != "main" {
+		t.Fatalf("expected to stay on main after cancel, got %q", got)
+	}
+
+	// 2. Create branch, skip push, verify base recorded.
+	code, _, _ = env.run("y\nn\n", "new", "feature/alex")
+	if code != 0 {
+		t.Fatalf("expected create to succeed, got %d", code)
+	}
+	if got := mustGit(t, env.workDir, "branch", "--show-current"); got != "feature/alex" {
+		t.Fatalf("expected current branch feature/alex, got %q", got)
+	}
+	if got := mustGit(t, env.workDir, "config", "--get", "branch.feature/alex.base"); got != "main" {
+		t.Fatalf("expected recorded base main, got %q", got)
+	}
+
+	// 3. Single ref-path conflict: feature/alex vs feature/alex/task-v1 -> confirm archive + push.
+	code, _, _ = env.run("y\ny\n", "new", "feature/alex/task-v1", "main")
+	if code != 0 {
+		t.Fatalf("expected single-conflict archive+create+push to succeed, got %d", code)
+	}
+	if got := mustGit(t, env.workDir, "branch", "--show-current"); got != "feature/alex/task-v1" {
+		t.Fatalf("expected feature/alex/task-v1, got %q", got)
+	}
+	// Verify archived branch exists locally.
+	branches := mustGit(t, env.workDir, "branch", "--list", "archive/feature-alex")
+	if !strings.Contains(branches, "archive/feature-alex") {
+		t.Fatalf("expected archived branch archive/feature-alex, got %q", branches)
+	}
+	// Verify upstream was set.
+	upstream := mustGit(t, env.workDir, "rev-parse", "--abbrev-ref", "@{upstream}")
+	if upstream != "origin/feature/alex/task-v1" {
+		t.Fatalf("expected upstream origin/feature/alex/task-v1, got %q", upstream)
+	}
+
+	// 4. Multiple conflicts: create feature/alex/task-v2, then try creating feature/alex -> must fail.
+	mustGit(t, env.workDir, "checkout", "main")
+	code, _, _ = env.run("y\nn\n", "new", "feature/alex/task-v2")
+	if code != 0 {
+		t.Fatalf("expected feature/alex/task-v2 creation to succeed, got %d", code)
+	}
+	code, _, stderr := env.run("", "new", "feature/alex")
+	if code == 0 || !strings.Contains(stderr, "Multiple local branches conflict") {
+		t.Fatalf("expected multi-conflict failure, got code=%d stderr=%q", code, stderr)
+	}
+}
+
+func TestChangeLocalRemoteAndDelegateNew(t *testing.T) {
+	env := setupGitEnv(t)
+
+	// Push a remote-only branch by creating, pushing, then deleting locally.
+	mustGit(t, env.workDir, "checkout", "-b", "feature/maya/remote-only")
+	mustGit(t, env.workDir, "push", "-u", "origin", "feature/maya/remote-only")
+	mustGit(t, env.workDir, "checkout", "main")
+	mustGit(t, env.workDir, "branch", "-D", "feature/maya/remote-only")
+
+	// Track remote-only branch via `gkit change`.
+	code, _, stderr := env.run("", "change", "feature/maya/remote-only")
+	if code != 0 {
+		t.Fatalf("expected change to track remote branch, got code=%d stderr=%q", code, stderr)
+	}
+	if got := mustGit(t, env.workDir, "branch", "--show-current"); got != "feature/maya/remote-only" {
+		t.Fatalf("expected feature/maya/remote-only, got %q", got)
+	}
+
+	// Delegate -b to `new`.
+	code, _, _ = env.run("y\nn\n", "change", "-b", "feature/maya/via-change", "main")
+	if code != 0 {
+		t.Fatalf("expected change -b to succeed, got %d", code)
+	}
+	if got := mustGit(t, env.workDir, "branch", "--show-current"); got != "feature/maya/via-change" {
+		t.Fatalf("expected feature/maya/via-change, got %q", got)
+	}
+
+	// Interactive picker (no args): select option 1.
+	code, _, _ = env.run("1\n", "change")
+	if code != 0 {
+		t.Fatalf("expected interactive change to succeed, got %d", code)
+	}
+
+	// Missing branch fails non-zero.
+	code, _, _ = env.run("", "change", "does-not-exist")
+	if code == 0 {
+		t.Fatalf("expected non-zero exit for missing branch")
+	}
+}
+
+func TestMergeRebaseUpdateAndPick(t *testing.T) {
+	env := setupGitEnv(t)
+
+	// Create a feature branch based on main.
+	code, _, _ := env.run("y\nn\n", "new", "feature/alex/work", "main")
+	if code != 0 {
+		t.Fatalf("new failed: %d", code)
+	}
+	writeTestFile(t, filepath.Join(env.workDir, "feature.txt"), "feature\n")
+	mustGit(t, env.workDir, "add", "feature.txt")
+	mustGit(t, env.workDir, "commit", "-m", "feat: add feature file")
+
+	// Advance main on origin.
+	mustGit(t, env.workDir, "checkout", "main")
+	writeTestFile(t, filepath.Join(env.workDir, "main.txt"), "main-update\n")
+	mustGit(t, env.workDir, "add", "main.txt")
+	mustGit(t, env.workDir, "commit", "-m", "chore: update main")
+	mustGit(t, env.workDir, "push", "origin", "main")
+
+	// Switch back and run `gkit merge` (no args -> uses base = main).
+	mustGit(t, env.workDir, "checkout", "feature/alex/work")
+	code, _, stderr := env.run("", "merge")
+	if code != 0 {
+		t.Fatalf("gkit merge failed: code=%d stderr=%q", code, stderr)
+	}
+	if _, err := os.Stat(filepath.Join(env.workDir, "main.txt")); err != nil {
+		t.Fatalf("expected main.txt after merge: %v", err)
+	}
+
+	// Advance main again and test `gkit merge --rebase`.
+	mustGit(t, env.workDir, "checkout", "main")
+	writeTestFile(t, filepath.Join(env.workDir, "main2.txt"), "main-update-2\n")
+	mustGit(t, env.workDir, "add", "main2.txt")
+	mustGit(t, env.workDir, "commit", "-m", "chore: update main 2")
+	mustGit(t, env.workDir, "push", "origin", "main")
+	commitToPick := mustGit(t, env.workDir, "rev-parse", "HEAD")
+
+	mustGit(t, env.workDir, "checkout", "feature/alex/work")
+	code, _, stderr = env.run("", "merge", "--rebase")
+	if code != 0 {
+		t.Fatalf("gkit merge --rebase failed: code=%d stderr=%q", code, stderr)
+	}
+	if _, err := os.Stat(filepath.Join(env.workDir, "main2.txt")); err != nil {
+		t.Fatalf("expected main2.txt after rebase: %v", err)
+	}
+
+	// Test `gkit update --ff-only` on main (extra arg forwarded to git pull).
+	mustGit(t, env.workDir, "checkout", "main")
+	code, _, stderr = env.run("", "update", "--ff-only")
+	if code != 0 {
+		t.Fatalf("gkit update --ff-only failed: code=%d stderr=%q", code, stderr)
+	}
+
+	// Test `gkit pick` on another branch.
+	mustGit(t, env.workDir, "checkout", "-b", "feature/alex/pick-target", "HEAD~1")
+	code, _, stderr = env.run("", "pick", commitToPick)
+	if code != 0 {
+		t.Fatalf("gkit pick failed: code=%d stderr=%q", code, stderr)
+	}
+	if _, err := os.Stat(filepath.Join(env.workDir, "main2.txt")); err != nil {
+		t.Fatalf("expected main2.txt after cherry-pick: %v", err)
+	}
+
+	// `gkit pick` with no args fails non-zero.
+	code, _, _ = env.run("", "pick")
+	if code == 0 {
+		t.Fatalf("expected non-zero exit for pick with no args")
+	}
+}
+
+func TestPushPublishSendLogCopyAndCompletion(t *testing.T) {
+	env := setupGitEnv(t)
+
+	// Create local-only branch without upstream.
+	mustGit(t, env.workDir, "checkout", "-b", "feature/alex/push-test")
+	writeTestFile(t, filepath.Join(env.workDir, "p.txt"), "hello\n")
+	mustGit(t, env.workDir, "add", "p.txt")
+	mustGit(t, env.workDir, "commit", "-m", "feat: push test")
+
+	// `gkit push` declined when no upstream -> non-zero.
+	code, _, _ := env.run("n\n", "push")
+	if code == 0 {
+		t.Fatalf("expected declined push to return non-zero")
+	}
+
+	// `gkit push` confirmed -> sets upstream.
+	code, _, stderr := env.run("y\n", "push")
+	if code != 0 {
+		t.Fatalf("expected confirmed push to succeed, got code=%d stderr=%q", code, stderr)
+	}
+	if up := mustGit(t, env.workDir, "rev-parse", "--abbrev-ref", "@{upstream}"); up != "origin/feature/alex/push-test" {
+		t.Fatalf("expected upstream origin/feature/alex/push-test, got %q", up)
+	}
+
+	// `gkit publish` on a new local branch.
+	mustGit(t, env.workDir, "checkout", "-b", "feature/alex/publish-test")
+	code, _, stderr = env.run("", "publish")
+	if code != 0 {
+		t.Fatalf("expected publish to succeed, got code=%d stderr=%q", code, stderr)
+	}
+
+	// `gkit send --dry-run` passes verbatim to git push.
+	code, _, stderr = env.run("", "send", "--dry-run")
+	if code != 0 {
+		t.Fatalf("expected send --dry-run to succeed, got code=%d stderr=%q", code, stderr)
+	}
+
+	// `gkit log 1` uses git user.name and plain text (ColorOut=false).
+	code, out, stderr := env.run("", "log", "1")
+	if code != 0 || !strings.Contains(out, "feat: push test") || strings.Contains(out, "\x1b[") {
+		t.Fatalf("unexpected log output: code=%d out=%q stderr=%q", code, out, stderr)
+	}
+
+	// `gkit copy` invokes clipboard callback with exact branch name.
+	copied := ""
+	var stdout, errBuf bytes.Buffer
+	ctx := &commands.Context{
+		Git: &gitx.Runner{Dir: env.workDir, In: strings.NewReader(""), Out: &stdout, Err: &errBuf},
+		UI:  &ui.Printer{In: strings.NewReader(""), Out: &stdout, Err: &errBuf},
+		CopyClipboard: func(s string) error {
+			copied = s
+			return nil
+		},
+	}
+	if code := cli.Run(ctx, []string{"copy"}); code != 0 || copied != "feature/alex/publish-test" {
+		t.Fatalf("expected copy to capture 'feature/alex/publish-test', got code=%d copied=%q", code, copied)
+	}
+
+	// `gkit complete --camel gch` -> case-insensitive unique match `gChange`.
+	code, out, _ = env.run("", "complete", "--camel", "gch")
+	if code != 0 || strings.TrimSpace(out) != "gChange" {
+		t.Fatalf("expected gChange, got code=%d out=%q", code, out)
+	}
+
+	// `gkit init` generates valid scripts for all supported shells.
+	for _, sh := range []string{"bash", "zsh", "powershell", "cmd", "clink"} {
+		code, out, stderr := env.run("", "init", sh, "--with-g")
+		if code != 0 || strings.TrimSpace(out) == "" {
+			t.Fatalf("init %s failed: code=%d stderr=%q", sh, code, stderr)
+		}
+	}
+}
