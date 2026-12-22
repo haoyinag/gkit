@@ -150,6 +150,30 @@ func TestSetupUpsertProfileBlockIdempotent(t *testing.T) {
 	if strings.Count(content, "# >>> gkit initialize >>>") != 1 || !strings.Contains(content, line2) {
 		t.Fatalf("unexpected profile content:\n%s", content)
 	}
+
+	// SetupProfile writes both the static cached script and profile hook idempotently.
+	bashDir := t.TempDir()
+	bashProfile := filepath.Join(bashDir, ".bashrc")
+	bashCache := filepath.Join(bashDir, "init.bash")
+	bashLine, err := shell.InitLine("bash", shell.InitOptions{WithG: true, WithCamel: true})
+	if err != nil {
+		t.Fatalf("InitLine bash: %v", err)
+	}
+	script1, _ := shell.GenerateInit("bash", shell.InitOptions{WithG: false, WithCamel: true})
+	script2, _ := shell.GenerateInit("bash", shell.InitOptions{WithG: true, WithCamel: true})
+
+	updated, err = shell.SetupProfile("bash", bashProfile, bashCache, script1, bashLine)
+	if err != nil || !updated {
+		t.Fatalf("first SetupProfile expected updated=true, got updated=%v err=%v", updated, err)
+	}
+	updated, err = shell.SetupProfile("bash", bashProfile, bashCache, script1, bashLine)
+	if err != nil || updated {
+		t.Fatalf("second identical SetupProfile expected updated=false, got updated=%v err=%v", updated, err)
+	}
+	updated, err = shell.SetupProfile("bash", bashProfile, bashCache, script2, bashLine)
+	if err != nil || !updated {
+		t.Fatalf("cache-changed SetupProfile expected updated=true, got updated=%v err=%v", updated, err)
+	}
 }
 
 func TestNewCreateCancelArchiveAndMultiConflict(t *testing.T) {
@@ -397,9 +421,9 @@ func TestPushPublishSendLogCopyAndCompletion(t *testing.T) {
 		}
 	}
 
-	// `gkit setup --print` previews fenced block without touching disk.
+	// `gkit setup --print` previews zero-spawn fenced block without touching disk.
 	code, out, stderr = env.run("", "setup", "--shell", "powershell", "--with-g", "--print")
-	if code != 0 || !strings.Contains(out, "# >>> gkit initialize >>>") || !strings.Contains(out, "Out-String | Invoke-Expression") {
+	if code != 0 || !strings.Contains(out, "# >>> gkit initialize >>>") || !strings.Contains(out, "gkit-init.ps1") {
 		t.Fatalf("unexpected setup --print output: code=%d out=%q stderr=%q", code, out, stderr)
 	}
 }

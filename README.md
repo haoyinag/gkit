@@ -43,8 +43,8 @@ Download the archive for your OS and architecture from GitHub Releases and place
 
 ### Upgrading
 
-- With `go install`: re-run `go install github.com/haoyinag/gkit/cmd/gkit@latest`.
-- With release binaries: replace the executable on your `PATH` with the newer release and restart your shell.
+- With `go install`: re-run `go install github.com/haoyinag/gkit/cmd/gkit@latest` and `gkit setup --with-g` to refresh the cached shell script.
+- With release binaries: replace the executable on your `PATH` with the newer release, re-run `gkit setup --with-g`, and restart your shell.
 
 ---
 
@@ -60,7 +60,7 @@ gkit setup --with-g
 gkit setup --with-g --print
 ```
 
-Then restart your terminal. `gkit setup` detects Bash, Zsh, or PowerShell automatically and writes a fenced init block to `~/.bashrc`, `~/.zshrc`, or `$PROFILE`.
+Then restart your terminal. `gkit setup` detects Bash, Zsh, or PowerShell automatically, generates a static cached init script (so new terminals start instantly without spawning `gkit` on every launch), and writes a fenced source block to `~/.bashrc`, `~/.zshrc`, or `$PROFILE`.
 
 ### Manual Shell Integration (Optional)
 

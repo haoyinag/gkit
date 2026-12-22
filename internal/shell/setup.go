@@ -1,6 +1,7 @@
 package shell
 
 import (
+	"encoding/base64"
 	"fmt"
 	"os"
 	"os/exec"
@@ -68,27 +69,31 @@ func ProfilePath(shellName string) (string, error) {
 	}
 }
 
-// InitLine builds the single-line eval hook placed inside a shell profile.
-func InitLine(shellName string, opts InitOptions) (string, error) {
-	var flags []string
-	if opts.WithG {
-		flags = append(flags, "--with-g")
+// CacheScriptPath returns the path to the static cached init script for a given shell.
+func CacheScriptPath(shellName, profilePath string) (string, error) {
+	switch strings.ToLower(shellName) {
+	case "powershell", "pwsh", "ps":
+		return filepath.Join(filepath.Dir(profilePath), "gkit-init.ps1"), nil
+	case "bash", "zsh":
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return "", err
+		}
+		return filepath.Join(home, ".config", "gkit", "init."+strings.ToLower(shellName)), nil
+	default:
+		return "", fmt.Errorf("unsupported shell %q for setup", shellName)
 	}
-	if !opts.WithCamel {
-		flags = append(flags, "--no-camel")
-	}
-	flagStr := ""
-	if len(flags) > 0 {
-		flagStr = " " + strings.Join(flags, " ")
-	}
+}
 
+// InitLine builds the zero-spawn single-line source hook placed inside a shell profile.
+func InitLine(shellName string, _ InitOptions) (string, error) {
 	switch strings.ToLower(shellName) {
 	case "bash":
-		return fmt.Sprintf(`eval "$(gkit init bash%s)"`, flagStr), nil
+		return `[ -f "$HOME/.config/gkit/init.bash" ] && . "$HOME/.config/gkit/init.bash"`, nil
 	case "zsh":
-		return fmt.Sprintf(`eval "$(gkit init zsh%s)"`, flagStr), nil
+		return `[ -f "$HOME/.config/gkit/init.zsh" ] && . "$HOME/.config/gkit/init.zsh"`, nil
 	case "powershell", "pwsh", "ps":
-		return fmt.Sprintf(`gkit init powershell%s | Out-String | Invoke-Expression`, flagStr), nil
+		return `if (Test-Path "$PSScriptRoot\gkit-init.ps1") { . "$PSScriptRoot\gkit-init.ps1" }`, nil
 	default:
 		return "", fmt.Errorf("unsupported shell %q for setup", shellName)
 	}
@@ -99,25 +104,69 @@ func FormatProfileBlock(initLine string) string {
 	return blockStart + "\n" + initLine + "\n" + blockEnd + "\n"
 }
 
-// UpsertProfileForShell writes the fenced init block, delegating Windows PowerShell
-// profile writes to the host powershell process to avoid DLP encryption of unsigned binaries.
-func UpsertProfileForShell(shellName, profilePath, initLine string) (bool, error) {
+// SetupProfile writes the static cached init script and upserts the fenced hook in profilePath.
+// On Windows PowerShell, both file writes are delegated to the host powershell process
+// so unsigned binaries do not trigger enterprise DLP transparent encryption.
+func SetupProfile(shellName, profilePath, cachePath, initScript, initLine string) (bool, error) {
 	if runtime.GOOS == "windows" {
 		switch strings.ToLower(shellName) {
 		case "powershell", "pwsh", "ps":
-			return upsertPowerShellViaHost(profilePath, initLine)
+			return upsertPowerShellViaHost(profilePath, cachePath, initScript, initLine)
 		}
 	}
-	return UpsertProfileBlock(profilePath, initLine)
+	cacheUpdated, err := writeFileIfChanged(cachePath, initScript)
+	if err != nil {
+		return false, err
+	}
+	profileUpdated, err := UpsertProfileBlock(profilePath, initLine)
+	if err != nil {
+		return false, err
+	}
+	return cacheUpdated || profileUpdated, nil
 }
 
-func upsertPowerShellViaHost(profilePath, initLine string) (bool, error) {
+func writeFileIfChanged(path, content string) (bool, error) {
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return false, err
+	}
+	if raw, err := os.ReadFile(path); err == nil {
+		if strings.TrimPrefix(string(raw), "\xef\xbb\xbf") == content {
+			return false, nil
+		}
+	} else if !os.IsNotExist(err) {
+		return false, err
+	}
+	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
+func upsertPowerShellViaHost(profilePath, cachePath, initScript, initLine string) (bool, error) {
 	script := `
 $ErrorActionPreference = 'Stop'
 $p = $env:GKIT_SETUP_PROFILE
+$cachePath = $env:GKIT_SETUP_CACHE
 $line = $env:GKIT_SETUP_LINE
 $startMarker = '# >>> gkit initialize >>>'
 $endMarker = '# <<< gkit initialize <<<'
+$utf8Bom = New-Object System.Text.UTF8Encoding $true
+
+$b64 = [Console]::In.ReadToEnd().Trim()
+$cacheContent = [System.Text.Encoding]::UTF8.GetString([System.Convert]::FromBase64String($b64))
+$cacheContent = $cacheContent -replace "` + "`r`n" + `", "` + "`n" + `" -replace "` + "`n" + `", "` + "`r`n" + `"
+
+$cacheDir = Split-Path -Parent $cachePath
+if ($cacheDir -and -not (Test-Path $cacheDir)) { New-Item -ItemType Directory -Force -Path $cacheDir | Out-Null }
+$cacheUpdated = $true
+if (Test-Path $cachePath) {
+    $existingCache = [System.IO.File]::ReadAllText($cachePath, [System.Text.Encoding]::UTF8).TrimStart([char]0xFEFF)
+    if ($existingCache -eq $cacheContent) { $cacheUpdated = $false }
+}
+if ($cacheUpdated) {
+    [System.IO.File]::WriteAllText($cachePath, $cacheContent, $utf8Bom)
+}
+
 $dir = Split-Path -Parent $p
 if ($dir -and -not (Test-Path $dir)) { New-Item -ItemType Directory -Force -Path $dir | Out-Null }
 $existing = ''
@@ -138,16 +187,21 @@ if ($sIdx -ge 0 -and $eIdx -gt $sIdx) {
     if ($prefix -ne '') { $prefix += "` + "`r`n" + `" }
     $next = $prefix + $block
 }
-if ($next -eq $existing) {
-    Write-Output 'UNCHANGED'
-    exit 0
+$profileUpdated = ($next -ne $existing)
+if ($profileUpdated) {
+    [System.IO.File]::WriteAllText($p, $next, $utf8Bom)
 }
-[System.IO.File]::WriteAllText($p, $next, (New-Object System.Text.UTF8Encoding $true))
-Write-Output 'UPDATED'
+if ($cacheUpdated -or $profileUpdated) {
+    Write-Output 'UPDATED'
+} else {
+    Write-Output 'UNCHANGED'
+}
 `
 	cmd := exec.Command("powershell", "-NoProfile", "-Command", script)
+	cmd.Stdin = strings.NewReader(base64.StdEncoding.EncodeToString([]byte(initScript)))
 	cmd.Env = append(os.Environ(),
 		"GKIT_SETUP_PROFILE="+profilePath,
+		"GKIT_SETUP_CACHE="+cachePath,
 		"GKIT_SETUP_LINE="+initLine,
 	)
 	out, err := cmd.CombinedOutput()

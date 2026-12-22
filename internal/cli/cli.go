@@ -174,6 +174,16 @@ func runSetup(ctx *commands.Context, args []string) int {
 		ctx.UI.Error("%s.", err.Error())
 		return 1
 	}
+	cachePath, err := shell.CacheScriptPath(shellName, profilePath)
+	if err != nil {
+		ctx.UI.Error("%s.", err.Error())
+		return 1
+	}
+	initScript, err := shell.GenerateInit(shellName, opts)
+	if err != nil {
+		ctx.UI.Error("%s.", err.Error())
+		return 1
+	}
 	initLine, err := shell.InitLine(shellName, opts)
 	if err != nil {
 		ctx.UI.Error("%s.", err.Error())
@@ -181,20 +191,21 @@ func runSetup(ctx *commands.Context, args []string) int {
 	}
 	if printOnly {
 		ctx.UI.Info("Target profile (%s): %s", shellName, profilePath)
+		ctx.UI.Info("Cached init script: %s", cachePath)
 		fmt.Fprint(ctx.UI.Out, shell.FormatProfileBlock(initLine))
 		return 0
 	}
-	updated, err := shell.UpsertProfileForShell(shellName, profilePath, initLine)
+	updated, err := shell.SetupProfile(shellName, profilePath, cachePath, initScript, initLine)
 	if err != nil {
 		ctx.UI.Error("Failed to update %s: %v", profilePath, err)
 		return 1
 	}
 	if updated {
-		ctx.UI.OK("Configured %s in %s.", shellName, profilePath)
+		ctx.UI.OK("Configured %s in %s (cached script: %s).", shellName, profilePath, cachePath)
 	} else {
 		ctx.UI.Info("%s is already up to date in %s.", shellName, profilePath)
 	}
-	ctx.UI.Info("Restart your terminal to activate, or run: %s", initLine)
+	ctx.UI.Info("Restart your terminal to activate, or run: . \"%s\"", cachePath)
 	return 0
 }
 

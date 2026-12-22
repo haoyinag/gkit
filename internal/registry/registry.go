@@ -205,8 +205,8 @@ var Commands = []CommandSpec{
 		CamelAlias: "",
 		Category:   CategoryShell,
 		Usage:      "gkit setup [--shell bash|zsh|powershell] [--with-g] [--no-camel] [--print]",
-		Summary:    "Auto-configure shell profile idempotently (or preview with --print)",
-		ArgRouting: "Writes a fenced init block to the detected shell profile (DLP-safe on Windows PowerShell).",
+		Summary:    "Auto-configure shell profile with a cached init script (or preview with --print)",
+		ArgRouting: "Writes a static cached init script and a zero-spawn fenced hook to the shell profile (DLP-safe on Windows PowerShell).",
 		Example:    "gkit setup --with-g",
 	},
 	{
