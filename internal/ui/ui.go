@@ -89,26 +89,69 @@ func (p *Printer) WaitForEnter() {
 	_, _ = p.getReader().ReadString('\n')
 }
 
+// SelectOption represents a labeled choice with an optional semantic description.
+type SelectOption struct {
+	Value string
+	Label string
+	Desc  string
+}
+
 // SelectItem presents an inline numbered menu with optional substring filtering.
 // Returns ("", false, nil) when cancelled (empty input or EOF).
 func (p *Printer) SelectItem(title string, items []string) (string, bool, error) {
-	if len(items) == 0 {
+	opts := make([]SelectOption, len(items))
+	for i, item := range items {
+		opts[i] = SelectOption{Value: item, Label: item}
+	}
+	return p.SelectOptions(title, opts)
+}
+
+// SelectOptions presents a colored, column-aligned inline numbered menu with semantic descriptions
+// and substring filtering (matching both label and description).
+func (p *Printer) SelectOptions(title string, options []SelectOption) (string, bool, error) {
+	if len(options) == 0 {
 		return "", false, nil
 	}
 	reader := p.getReader()
-	filtered := items
+	filtered := options
 
 	for {
+		maxLabel := 0
+		for _, opt := range filtered {
+			if len(opt.Label) > maxLabel {
+				maxLabel = len(opt.Label)
+			}
+		}
+		if maxLabel > 36 {
+			maxLabel = 36
+		}
+
 		fmt.Fprintln(p.Err)
 		if p.ColorErr {
-			fmt.Fprintf(p.Err, "\x1b[1;36m%s\x1b[0m (enter number, text to filter, or empty to cancel)\n", title)
+			fmt.Fprintf(p.Err, "\x1b[1;36m%s\x1b[0m \x1b[2m(enter number, text to filter, or empty to cancel)\x1b[0m\n", title)
 		} else {
 			fmt.Fprintf(p.Err, "%s (enter number, text to filter, or empty to cancel)\n", title)
 		}
-		for i, item := range filtered {
-			fmt.Fprintf(p.Err, "  %2d. %s\n", i+1, item)
+		for i, opt := range filtered {
+			if p.ColorErr {
+				if opt.Desc != "" {
+					fmt.Fprintf(p.Err, "  \x1b[33m%2d.\x1b[0m \x1b[1;36m%-*s\x1b[0m  \x1b[2m%s\x1b[0m\n", i+1, maxLabel, opt.Label, opt.Desc)
+				} else {
+					fmt.Fprintf(p.Err, "  \x1b[33m%2d.\x1b[0m \x1b[1;36m%s\x1b[0m\n", i+1, opt.Label)
+				}
+			} else {
+				if opt.Desc != "" {
+					fmt.Fprintf(p.Err, "  %2d. %-*s  %s\n", i+1, maxLabel, opt.Label, opt.Desc)
+				} else {
+					fmt.Fprintf(p.Err, "  %2d. %s\n", i+1, opt.Label)
+				}
+			}
 		}
-		fmt.Fprint(p.Err, "> ")
+		if p.ColorErr {
+			fmt.Fprint(p.Err, "\x1b[1;32m>\x1b[0m ")
+		} else {
+			fmt.Fprint(p.Err, "> ")
+		}
 
 		line, err := reader.ReadString('\n')
 		if err != nil && err != io.EOF {
@@ -121,7 +164,7 @@ func (p *Printer) SelectItem(title string, items []string) (string, bool, error)
 
 		if idx, convErr := strconv.Atoi(input); convErr == nil {
 			if idx >= 1 && idx <= len(filtered) {
-				return filtered[idx-1], true, nil
+				return filtered[idx-1].Value, true, nil
 			}
 			p.Warn("Please enter a number between 1 and %d, filter text, or empty to cancel.", len(filtered))
 			if err == io.EOF {
@@ -131,17 +174,17 @@ func (p *Printer) SelectItem(title string, items []string) (string, bool, error)
 		}
 
 		lower := strings.ToLower(input)
-		var next []string
-		for _, item := range items {
-			if strings.Contains(strings.ToLower(item), lower) {
-				next = append(next, item)
+		var next []SelectOption
+		for _, opt := range options {
+			if strings.Contains(strings.ToLower(opt.Label), lower) || strings.Contains(strings.ToLower(opt.Desc), lower) {
+				next = append(next, opt)
 			}
 		}
 		if len(next) == 0 {
 			p.Warn("No items matched %q; showing all items.", input)
-			filtered = items
+			filtered = options
 		} else if len(next) == 1 {
-			return next[0], true, nil
+			return next[0].Value, true, nil
 		} else {
 			filtered = next
 		}

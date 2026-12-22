@@ -11,6 +11,82 @@ import (
 	"github.com/haoyinag/gkit/internal/registry"
 )
 
+// Status implements `gkit status [status args...]`.
+func Status(ctx *Context, args []string) int {
+	gitArgs := append([]string{"status"}, args...)
+	if err := ctx.Git.RunStreaming(gitArgs...); err != nil {
+		return gitx.ExitCode(err)
+	}
+	return 0
+}
+
+// Branch implements `gkit branch [branch args...]`.
+func Branch(ctx *Context, args []string) int {
+	gitArgs := append([]string{"branch"}, args...)
+	if err := ctx.Git.RunStreaming(gitArgs...); err != nil {
+		return gitx.ExitCode(err)
+	}
+	return 0
+}
+
+// Diff implements `gkit diff [diff args...]`.
+func Diff(ctx *Context, args []string) int {
+	gitArgs := append([]string{"diff"}, args...)
+	if err := ctx.Git.RunStreaming(gitArgs...); err != nil {
+		return gitx.ExitCode(err)
+	}
+	return 0
+}
+
+// Stage implements `gkit stage <path...|add args...>`.
+func Stage(ctx *Context, args []string) int {
+	if len(args) == 0 {
+		ctx.PrintUsage("stage")
+		return 1
+	}
+	gitArgs := append([]string{"add"}, args...)
+	if err := ctx.Git.RunStreaming(gitArgs...); err != nil {
+		return gitx.ExitCode(err)
+	}
+	return 0
+}
+
+// Commit implements `gkit commit <message> [commit args...]` or `gkit commit <flags...>`.
+func Commit(ctx *Context, args []string) int {
+	if len(args) == 0 {
+		ctx.PrintUsage("commit")
+		return 1
+	}
+	var gitArgs []string
+	if strings.HasPrefix(args[0], "-") {
+		gitArgs = append([]string{"commit"}, args...)
+	} else {
+		gitArgs = append([]string{"commit", "-m", args[0]}, args[1:]...)
+	}
+	if err := ctx.Git.RunStreaming(gitArgs...); err != nil {
+		return gitx.ExitCode(err)
+	}
+	return 0
+}
+
+// Stash implements `gkit stash [stash args...]`.
+func Stash(ctx *Context, args []string) int {
+	gitArgs := append([]string{"stash"}, args...)
+	if err := ctx.Git.RunStreaming(gitArgs...); err != nil {
+		return gitx.ExitCode(err)
+	}
+	return 0
+}
+
+// Last implements `gkit last [log args...]`.
+func Last(ctx *Context, args []string) int {
+	gitArgs := append([]string{"log", "-1", "--stat"}, args...)
+	if err := ctx.Git.RunStreaming(gitArgs...); err != nil {
+		return gitx.ExitCode(err)
+	}
+	return 0
+}
+
 // Log implements `gkit log [author] [count]`.
 func Log(ctx *Context, args []string) int {
 	author := defaultLogAuthor(ctx)

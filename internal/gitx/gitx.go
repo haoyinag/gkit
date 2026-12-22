@@ -134,8 +134,43 @@ func (r *Runner) LocalBranches() ([]string, error) {
 	return r.CaptureLines("for-each-ref", "--format=%(refname:lstrip=2)", "refs/heads/")
 }
 
+// BranchInfo holds summary metadata for a local branch (for annotated branch lists).
+type BranchInfo struct {
+	Name    string
+	Current bool
+	RelDate string
+	Subject string
+}
+
 func (r *Runner) LocalBranchesByDate() ([]string, error) {
 	return r.CaptureLines("for-each-ref", "--sort=-committerdate", "--format=%(refname:short)", "refs/heads")
+}
+
+// LocalBranchInfos returns local branches sorted by most recent commit with relative date and subject.
+func (r *Runner) LocalBranchInfos() ([]BranchInfo, error) {
+	lines, err := r.CaptureLines("for-each-ref", "--sort=-committerdate", "--format=%(HEAD)%09%(refname:short)%09%(committerdate:relative)%09%(subject)", "refs/heads")
+	if err != nil {
+		return nil, err
+	}
+	infos := make([]BranchInfo, 0, len(lines))
+	for _, line := range lines {
+		parts := strings.SplitN(line, "\t", 4)
+		if len(parts) < 2 || strings.TrimSpace(parts[1]) == "" {
+			continue
+		}
+		info := BranchInfo{
+			Current: strings.TrimSpace(parts[0]) == "*",
+			Name:    strings.TrimSpace(parts[1]),
+		}
+		if len(parts) >= 3 {
+			info.RelDate = strings.TrimSpace(parts[2])
+		}
+		if len(parts) >= 4 {
+			info.Subject = strings.TrimSpace(parts[3])
+		}
+		infos = append(infos, info)
+	}
+	return infos, nil
 }
 
 func (r *Runner) LocalBranchExists(branch string) bool {

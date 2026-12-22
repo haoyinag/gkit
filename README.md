@@ -56,6 +56,8 @@ After installing `gkit`, run a single command to configure your shell profile au
 
 ```bash
 gkit setup --with-g
+# PowerShell: also bind Tab to interactive arrow-key MenuComplete:
+gkit setup --shell powershell --with-g --menu-tab
 # Preview without writing to disk:
 gkit setup --with-g --print
 ```
@@ -116,12 +118,19 @@ Core commands work directly (`gkit new`, `gkit change`, `gkit merge`, …), and 
 | Subcommand | Compat Alias | Behavior | Where Extra Arguments Go |
 |---|---|---|---|
 | `gkit current` | `gCurrent` | Print the current branch name cleanly to `stdout`. Exits non-zero on detached HEAD. | None (`stdout` is strictly the branch name). |
+| `gkit branch [args...]` | `gBranch` | List or manage branches (`git branch`). | All args pass verbatim to `git branch`. |
 | `gkit base` | `gBase` | Print `branch.<current>.base`, or infer from `HEAD` reflog. Exits non-zero if unknown. | None (`stdout` is strictly the branch name). |
 | `gkit new <branch> [base]` | `gNew` | Confirm and create branch, record base, handle single local ref-path conflict by archiving to `archive/<old>`, optionally push. | Reads `<branch>` and optional `[base]` only. |
 | `gkit change [branch]` | `gChange` | Switch local branch, track from `origin`, open interactive local picker when omitted, or delegate `-b` to `new`. | `-b` forwards remaining args to `new`. |
 | `gkit local <branch>` | `gLocal` | Create and switch to a local branch from `HEAD` without querying `origin`. | Reads `<branch>` only. |
 | `gkit merge [branch] [--rebase]` | `gMerge` | Fetch `origin/<branch>` (defaults to `gkit base`) and merge or rebase `FETCH_HEAD`. | Accepts optional branch and `--rebase`; fetch/merge flags are fixed. |
 | `gkit update [pull args...]` | `gUpdate` | Run `git fetch origin`, then `git pull`. | Extra args pass **only** to step 2 (`git pull`). |
+| `gkit status [args...]` | `gStatus` | Show working tree status (`git status`). | All args pass verbatim to `git status`. |
+| `gkit diff [args...]` | `gDiff` | Show unstaged or staged changes (`git diff`). | All args pass verbatim to `git diff`. |
+| `gkit stage <path...>` | `gStage` | Stage files for the next commit (`git add`). | Requires path/args; passes verbatim to `git add`. |
+| `gkit commit <msg>` | `gCommit` | Commit staged changes (`git commit -m <msg>`). | First non-flag arg is `-m <msg>`; leading flags pass verbatim. |
+| `gkit stash [args...]` | `gStash` | Save or restore working tree changes (`git stash`). | All args pass verbatim to `git stash`. |
+| `gkit last [args...]` | `gLast` | Show latest commit with changed file stats (`git log -1 --stat`). | Extra args append to `git log -1 --stat`. |
 | `gkit log [author] [count]` | `gLog` | Show current branch commits by author name/email (default 10). Single number sets count. | Default author: `GKIT_LOG_AUTHOR` > `git config gkit.log.author` > `user.name` > `user.email`. |
 | `gkit pick <args...>` | `gPick` | Wrap `git cherry-pick`. First arg `-c`/`-a`/`-q` maps to `--continue`/`--abort`/`--quit`. | Remaining args pass verbatim to `git cherry-pick`. |
 | `gkit send [args...]` | `gSend` | Pass through to `git push`. | All args pass verbatim to `git push`. |

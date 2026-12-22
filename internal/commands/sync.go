@@ -74,7 +74,7 @@ func Pick(ctx *Context, args []string) int {
 		return 1
 	}
 	if len(args) == 0 {
-		ctx.UI.Info("Usage: gkit pick <commit|range|args...> | -c | -a | -q")
+		ctx.PrintUsage("pick")
 		return 1
 	}
 

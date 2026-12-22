@@ -49,6 +49,8 @@ func Run(ctx *commands.Context, args []string) int {
 	switch spec.Name {
 	case "current":
 		return commands.Current(ctx, rest)
+	case "branch":
+		return commands.Branch(ctx, rest)
 	case "base":
 		return commands.Base(ctx, rest)
 	case "new":
@@ -75,6 +77,18 @@ func Run(ctx *commands.Context, args []string) int {
 		return commands.Publish(ctx, rest)
 	case "force":
 		return commands.Force(ctx, rest)
+	case "status":
+		return commands.Status(ctx, rest)
+	case "diff":
+		return commands.Diff(ctx, rest)
+	case "stage":
+		return commands.Stage(ctx, rest)
+	case "commit":
+		return commands.Commit(ctx, rest)
+	case "stash":
+		return commands.Stash(ctx, rest)
+	case "last":
+		return commands.Last(ctx, rest)
 	case "log":
 		return commands.Log(ctx, rest)
 	case "graph":
@@ -144,6 +158,8 @@ func runSetup(ctx *commands.Context, args []string) int {
 			opts.WithCamel = false
 		case "--with-camel":
 			opts.WithCamel = true
+		case "--menu-tab":
+			opts.MenuTab = true
 		case "--print":
 			printOnly = true
 		case "--shell":
@@ -211,7 +227,7 @@ func runSetup(ctx *commands.Context, args []string) int {
 
 func runInit(ctx *commands.Context, args []string) int {
 	if len(args) == 0 {
-		ctx.UI.Info("Usage: gkit init <bash|zsh|powershell|cmd|clink> [--with-g] [--no-camel]")
+		ctx.PrintUsage("init")
 		return 1
 	}
 	shellName := ""
@@ -227,6 +243,8 @@ func runInit(ctx *commands.Context, args []string) int {
 			opts.WithCamel = false
 		case "--with-camel":
 			opts.WithCamel = true
+		case "--menu-tab":
+			opts.MenuTab = true
 		default:
 			if strings.HasPrefix(arg, "-") {
 				ctx.UI.Error("Unknown flag %q for init.", arg)
@@ -289,18 +307,25 @@ func runComplete(ctx *commands.Context, args []string) int {
 }
 
 func runMenu(ctx *commands.Context) int {
-	var labels []string
+	var options []ui.SelectOption
 	var specs []registry.CommandSpec
 	for _, spec := range registry.Commands {
 		if spec.Name == "menu" || spec.Name == "complete" || spec.Name == "init" {
 			continue
 		}
-		label := fmt.Sprintf("%-10s %s", spec.Name, spec.Summary)
-		labels = append(labels, label)
+		label := spec.Name
+		if spec.CamelAlias != "" {
+			label = fmt.Sprintf("%s (%s)", spec.Name, spec.CamelAlias)
+		}
+		options = append(options, ui.SelectOption{
+			Value: spec.Name,
+			Label: label,
+			Desc:  spec.Summary,
+		})
 		specs = append(specs, spec)
 	}
 
-	selected, ok, err := ctx.UI.SelectItem("gkit interactive menu", labels)
+	selected, ok, err := ctx.UI.SelectOptions("gkit interactive menu", options)
 	if err != nil {
 		ctx.UI.Error("Menu failed: %v", err)
 		return 1
@@ -310,11 +335,10 @@ func runMenu(ctx *commands.Context) int {
 		return 0
 	}
 
-	for i, label := range labels {
-		if label == selected {
-			chosen := specs[i]
+	for _, chosen := range specs {
+		if chosen.Name == selected {
 			switch chosen.Name {
-			case "current", "base", "copy", "path", "list", "update", "send", "push", "publish", "force", "undo", "log", "graph", "change", "version":
+			case "current", "branch", "base", "copy", "path", "status", "diff", "stash", "last", "list", "update", "send", "push", "publish", "force", "undo", "log", "graph", "change", "version":
 				return Run(ctx, []string{chosen.Name})
 			default:
 				printCommandHelp(ctx, chosen)

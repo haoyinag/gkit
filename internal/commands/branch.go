@@ -1,9 +1,11 @@
 package commands
 
 import (
+	"fmt"
 	"strings"
 
 	"github.com/haoyinag/gkit/internal/gitx"
+	"github.com/haoyinag/gkit/internal/ui"
 )
 
 // New implements `gkit new <new-branch> [base] [--offline]`.
@@ -19,7 +21,7 @@ func New(ctx *Context, args []string) int {
 	}
 
 	if len(positional) == 0 || strings.TrimSpace(positional[0]) == "" {
-		ctx.UI.Info("Usage: gkit new <new-branch> [base] [--offline]")
+		ctx.PrintUsage("new")
 		return 1
 	}
 
@@ -168,7 +170,7 @@ func New(ctx *Context, args []string) int {
 // Change implements `gkit change [branch]` and `gkit change -b <new-branch> [base]`.
 func Change(ctx *Context, args []string) int {
 	if len(args) == 0 {
-		branches, err := ctx.Git.LocalBranchesByDate()
+		branches, err := ctx.Git.LocalBranchInfos()
 		if err != nil {
 			ctx.UI.Error("Failed to list local branches.")
 			return gitx.ExitCode(err)
@@ -177,7 +179,27 @@ func Change(ctx *Context, args []string) int {
 			ctx.UI.Info("No local branches available to switch.")
 			return 0
 		}
-		selected, ok, err := ctx.UI.SelectItem("Select local branch", branches)
+		opts := make([]ui.SelectOption, 0, len(branches))
+		for _, b := range branches {
+			label := b.Name
+			if b.Current {
+				label = "* " + b.Name
+			}
+			subj := b.Subject
+			if r := []rune(subj); len(r) > 52 {
+				subj = string(r[:49]) + "..."
+			}
+			desc := strings.TrimSpace(fmt.Sprintf("(%s) %s", b.RelDate, subj))
+			if b.RelDate == "" {
+				desc = subj
+			}
+			opts = append(opts, ui.SelectOption{
+				Value: b.Name,
+				Label: label,
+				Desc:  desc,
+			})
+		}
+		selected, ok, err := ctx.UI.SelectOptions("Select local branch", opts)
 		if err != nil {
 			ctx.UI.Error("Branch selection failed: %v", err)
 			return 1
@@ -222,7 +244,7 @@ func Change(ctx *Context, args []string) int {
 // Local implements `gkit local <new-branch>`.
 func Local(ctx *Context, args []string) int {
 	if len(args) == 0 || strings.TrimSpace(args[0]) == "" {
-		ctx.UI.Info("Usage: gkit local <new-branch>")
+		ctx.PrintUsage("local")
 		return 1
 	}
 	current, _ := ctx.Git.CurrentBranch()

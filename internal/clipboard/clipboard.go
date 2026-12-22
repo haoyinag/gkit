@@ -3,6 +3,7 @@ package clipboard
 import (
 	"errors"
 	"fmt"
+	"os"
 	"os/exec"
 	"runtime"
 	"strings"
@@ -24,6 +25,9 @@ func Copy(text string) error {
 		}
 		cmd := exec.Command(path, spec[1:]...)
 		cmd.Stdin = strings.NewReader(text)
+		if runtime.GOOS == "darwin" && !strings.Contains(strings.ToUpper(os.Getenv("LANG")+os.Getenv("LC_ALL")), "UTF-8") {
+			cmd.Env = append(os.Environ(), "LANG=en_US.UTF-8")
+		}
 		if err := cmd.Run(); err != nil {
 			return fmt.Errorf("%s failed: %w", spec[0], err)
 		}

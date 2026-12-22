@@ -5,6 +5,7 @@ import (
 
 	"github.com/haoyinag/gkit/internal/clipboard"
 	"github.com/haoyinag/gkit/internal/gitx"
+	"github.com/haoyinag/gkit/internal/registry"
 	"github.com/haoyinag/gkit/internal/ui"
 )
 
@@ -26,8 +27,24 @@ func NewDefaultContext() *Context {
 			Err: printer.Err,
 		},
 		UI:                printer,
-		CaseInsensitiveFS: runtime.GOOS == "windows",
+		CaseInsensitiveFS: runtime.GOOS == "windows" || runtime.GOOS == "darwin",
 		CopyClipboard:     clipboard.Copy,
+	}
+}
+
+// PrintUsage prints a command's semantic summary, usage syntax, and example from the shared registry.
+func (c *Context) PrintUsage(cmdName string) {
+	spec, ok := registry.Find(cmdName)
+	if !ok {
+		c.UI.Info("Usage: gkit %s", cmdName)
+		return
+	}
+	if spec.Summary != "" {
+		c.UI.Info("%s", spec.Summary)
+	}
+	c.UI.Info("Usage:   %s", spec.Usage)
+	if spec.Example != "" {
+		c.UI.Info("Example: %s", spec.Example)
 	}
 }
 

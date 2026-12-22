@@ -415,10 +415,55 @@ func TestPushPublishSendLogCopyAndCompletion(t *testing.T) {
 
 	// `gkit init` generates valid scripts (including built-in `gk` shorthand) for all supported shells.
 	for _, sh := range []string{"bash", "zsh", "powershell", "cmd", "clink"} {
-		code, out, stderr := env.run("", "init", sh, "--with-g")
+		code, out, stderr := env.run("", "init", sh, "--with-g", "--menu-tab")
 		if code != 0 || strings.TrimSpace(out) == "" || !strings.Contains(out, "gk") {
 			t.Fatalf("init %s failed or missing gk shorthand: code=%d stderr=%q", sh, code, stderr)
 		}
+		if sh == "bash" && (!strings.Contains(out, "_gkit_cmd_desc") || !strings.Contains(out, "_gkit_redraw_menu") || !strings.Contains(out, "BASH_VERSINFO")) {
+			t.Fatalf("bash init missing semantic descriptions, inline redraw menu, or Bash 3.2 guard")
+		}
+		if sh == "zsh" && !strings.Contains(out, "autoload -Uz compinit") {
+			t.Fatalf("zsh init missing compinit guard for fresh macOS setups")
+		}
+		if sh == "powershell" && !strings.Contains(out, "Set-PSReadLineKeyHandler -Key Tab -Function MenuComplete") {
+			t.Fatalf("powershell init --menu-tab missing MenuComplete key handler")
+		}
+	}
+
+	// Missing-arg `gkit local` prints semantic summary, usage, and example.
+	code, _, stderr = env.run("", "local")
+	if code == 0 || !strings.Contains(stderr, "Usage:") || !strings.Contains(stderr, "Example:") || !strings.Contains(stderr, "local branch") {
+		t.Fatalf("expected annotated usage for `gkit local`, got code=%d stderr=%q", code, stderr)
+	}
+
+	// Daily shortcut commands: status, branch, stage, commit, last, diff, stash.
+	if code, _, stderr := env.run("", "stage"); code == 0 || !strings.Contains(stderr, "Usage:") {
+		t.Fatalf("expected missing-arg usage for stage, got code=%d stderr=%q", code, stderr)
+	}
+	if code, _, stderr := env.run("", "commit"); code == 0 || !strings.Contains(stderr, "Usage:") {
+		t.Fatalf("expected missing-arg usage for commit, got code=%d stderr=%q", code, stderr)
+	}
+	writeTestFile(t, filepath.Join(env.workDir, "quick.txt"), "quick\n")
+	if code, out, stderr := env.run("", "status", "-s"); code != 0 || !strings.Contains(out, "quick.txt") {
+		t.Fatalf("expected status -s to show quick.txt, got code=%d out=%q stderr=%q", code, out, stderr)
+	}
+	if code, _, stderr := env.run("", "stage", "quick.txt"); code != 0 {
+		t.Fatalf("stage failed: code=%d stderr=%q", code, stderr)
+	}
+	if code, out, stderr := env.run("", "diff", "--cached", "--stat"); code != 0 || !strings.Contains(out, "quick.txt") {
+		t.Fatalf("diff --cached failed: code=%d out=%q stderr=%q", code, out, stderr)
+	}
+	if code, _, stderr := env.run("", "commit", "feat: add quick file"); code != 0 {
+		t.Fatalf("commit failed: code=%d stderr=%q", code, stderr)
+	}
+	if code, out, stderr := env.run("", "last"); code != 0 || !strings.Contains(out, "feat: add quick file") {
+		t.Fatalf("last failed: code=%d out=%q stderr=%q", code, out, stderr)
+	}
+	if code, out, stderr := env.run("", "branch"); code != 0 || !strings.Contains(out, "main") {
+		t.Fatalf("branch failed: code=%d out=%q stderr=%q", code, out, stderr)
+	}
+	if code, _, stderr := env.run("", "stash", "list"); code != 0 {
+		t.Fatalf("stash list failed: code=%d stderr=%q", code, stderr)
 	}
 
 	// `gkit setup --print` previews zero-spawn fenced block without touching disk.
