@@ -1,0 +1,33 @@
+{
+  "version": "0.1.2",
+  "description": "A fast, zero-dependency, cross-platform Git workflow CLI written in Go.",
+  "homepage": "https://haoyinag.github.io/gkit/",
+  "license": "MIT",
+  "architecture": {
+    "64bit": {
+      "url": "https://github.com/haoyinag/gkit/releases/download/v0.1.2/gkit_0.1.2_windows_amd64.zip",
+      "hash": "5e01403320e34e8a52d6622c60fd347e8987c7240981ecb38c95b1efdd0452b5"
+    },
+    "arm64": {
+      "url": "https://github.com/haoyinag/gkit/releases/download/v0.1.2/gkit_0.1.2_windows_arm64.zip",
+      "hash": "4ac8aa1fedff924e72807e0adb1cf23b97c5a4c0e2bc2cbb71148d1d290b6d92"
+    }
+  },
+  "bin": "gkit.exe",
+  "checkver": {
+    "github": "https://github.com/haoyinag/gkit"
+  },
+  "autoupdate": {
+    "architecture": {
+      "64bit": {
+        "url": "https://github.com/haoyinag/gkit/releases/download/v$version/gkit_$version_windows_amd64.zip"
+      },
+      "arm64": {
+        "url": "https://github.com/haoyinag/gkit/releases/download/v$version/gkit_$version_windows_arm64.zip"
+      }
+    },
+    "hash": {
+      "url": "$baseurl/checksums.txt"
+    }
+  }
+}

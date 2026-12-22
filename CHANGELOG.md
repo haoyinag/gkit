@@ -1,0 +1,45 @@
+# Changelog
+
+All notable changes to `gkit` will be documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+### Added
+- Static GitHub Pages landing site (`docs/index.html`) with bilingual (`zh`/`en`) toggle, interactive terminal demos, copyable install commands, and automated deployment workflow (`.github/workflows/pages.yml`).
+- Open-source ecosystem files: `CHANGELOG.md`, `SECURITY.md`, `AGENTS.md`, `docs/ROADMAP.md`, GitHub issue templates, and Windows Scoop manifest (`packaging/scoop/gkit.json`).
+
+## [0.1.2] - 2026-12-22
+
+### Added
+- **Built-in zero-dependency bilingual UI (`zh` / `en`)**: Auto-detects OS and shell locale (`GKIT_LANG` > `LC_ALL`/`LC_MESSAGES`/`LANG` > Windows `GetUserDefaultLocaleName` > `en` fallback).
+- Localized all 32 command summaries, argument routing notes, interactive prompts, usage hints, and shell completion descriptions from `internal/registry/registry.go`.
+- Added CJK double-width truncation guard in Bash inline arrow-key menu to prevent line wrapping and stacking.
+- Added `TestI18nChineseAndEnglish` integration coverage and bilingual usage docs in `README.md`.
+
+## [0.1.1] - 2026-12-22
+
+### Added
+- **Composite Git workflow commands**:
+  - `del` (`gDel`): Safely delete a local branch (supports `-D` force delete and `--remote` origin cleanup).
+  - `clean` (`gClean`): Batch-prune merged or remote-gone local branches after confirmation.
+  - `save` (`gSave`): One-step `git add -A` + `git commit -m <msg>` with optional `--push`.
+- Non-interactive streaming helpers (`RunStreamingNoInput` / `RunStepNoInput`) so piped stdin confirmations are never drained by preceding Git steps.
+
+## [0.1.0] - 2026-12-22
+
+### Added
+- Pure Go, zero-dependency cross-platform Git workflow CLI (`windows`, `darwin`, `linux` on `amd64` and `arm64`).
+- Core branch, sync, inspection, and shell commands driven by a single registry (`internal/registry/registry.go`):
+  - Branch: `current`, `base`, `new` (case-collision checks, single ref-path conflict archiving to `archive/<old>` with rollback, `--offline`), `change` (built-in numbered/filter picker), `local`, `copy`.
+  - Sync: `merge` (auto base resolution, `--rebase`), `update`, `pick` (`-c/-a/-q`), `send`, `push`, `publish`, `force` (`--force-with-lease` with confirmation).
+  - Daily & inspect: `status`, `branch`, `diff`, `stage`, `commit`, `stash`, `last`, `log`, `graph`, `undo`, `path`, `list`, `menu`.
+  - Integration: `setup`, `init` (`bash`/`zsh`/`powershell`/`cmd`/`clink`), `complete`, `version`.
+- Zero-collision 2-letter shorthand `gk` and camelCase wrappers (`gNew`, `gMerge`, `gLog`, …) enabled by default, with opt-in `--with-g` and PowerShell `--menu-tab`.
+- Static cached shell init scripts (`gkit-init.ps1`, `~/.config/gkit/init.<shell>`) for instant terminal startup and zero process spawn.
+- Inline colored Bash completion menu with `↑/↓` arrow-key highlight redraw (no `fzf`, no alternate screen, no DSR) and automatic `unalias` protection.
+- Windows native VT color enablement, standalone console double-click menu guard, and DLP-safe PowerShell profile writes.
+- macOS hardening: Zsh `compinit` guard + `menu select`, APFS case-insensitive ref checks, Bash 3.2 compatibility, and UTF-8 `pbcopy`.
+- One-line installers (`scripts/install.ps1`, `scripts/install.sh`), GoReleaser configuration, and multi-OS CI workflow.

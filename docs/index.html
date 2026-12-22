@@ -1,0 +1,647 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>gkit — Cross-Platform Git Workflow CLI</title>
+  <meta name="description" content="A fast, zero-dependency, cross-platform Git workflow CLI written in Go with branch base tracking, safe conflict archiving, and instant inline shell completions." />
+  <style>
+    :root {
+      --bg: #09090b;
+      --card: #18181b;
+      --card-elev: #1f1f23;
+      --border: #27272a;
+      --border-strong: #3f3f46;
+      --text: #f4f4f5;
+      --muted: #a1a1aa;
+      --green: #22c55e;
+      --yellow: #f59e0b;
+      --red: #ef4444;
+      --accent: #38bdf8;
+      --purple: #a78bfa;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html { scroll-behavior: smooth; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.65;
+    }
+    .container { max-width: 1000px; margin: 0 auto; padding: 40px 20px 80px; }
+
+    /* Header */
+    header {
+      display: flex; justify-content: space-between; align-items: center;
+      gap: 16px; flex-wrap: wrap; margin-bottom: 56px;
+    }
+    .logo {
+      font-size: 20px; font-weight: 700; display: flex; align-items: center; gap: 10px;
+      letter-spacing: -0.01em; color: var(--text); text-decoration: none;
+    }
+    .dot {
+      width: 12px; height: 12px; border-radius: 50%; background: var(--green);
+      box-shadow: 0 0 12px rgba(34, 197, 94, .65);
+    }
+    .badge-ver {
+      font-family: var(--mono); font-size: 11px; font-weight: 600;
+      padding: 2px 7px; border-radius: 999px;
+      background: rgba(56, 189, 248, .12); color: var(--accent);
+      border: 1px solid rgba(56, 189, 248, .28);
+    }
+    nav { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; }
+    nav a { color: var(--muted); text-decoration: none; font-size: 14px; transition: color .15s; }
+    nav a:hover { color: var(--text); }
+    .lang-btn {
+      background: var(--card); color: var(--text); border: 1px solid var(--border-strong);
+      border-radius: 6px; padding: 4px 10px; font-size: 12px; font-weight: 600;
+      cursor: pointer; transition: border-color .15s, background .15s;
+    }
+    .lang-btn:hover { border-color: var(--accent); background: var(--card-elev); }
+
+    /* Hero */
+    .hero {
+      display: grid; grid-template-columns: 1.08fr 1fr; gap: 36px;
+      align-items: center; margin-bottom: 72px;
+    }
+    @media (max-width: 820px) { .hero { grid-template-columns: 1fr; } }
+    h1 { font-size: 38px; line-height: 1.18; margin-bottom: 16px; letter-spacing: -0.02em; }
+    .subtitle { color: var(--muted); font-size: 15.5px; margin-bottom: 26px; }
+    .actions { display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 18px; }
+    .btn {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 10px 18px; border-radius: 8px; font-weight: 600;
+      text-decoration: none; font-size: 14px; border: 1px solid var(--border);
+      transition: opacity .15s, border-color .15s;
+    }
+    .btn-primary { background: var(--text); color: #09090b; border-color: var(--text); }
+    .btn-secondary { background: var(--card); color: var(--text); }
+    .btn:hover { opacity: 0.9; border-color: var(--border-strong); }
+    .meta-pills { display: flex; gap: 8px; flex-wrap: wrap; }
+    .pill {
+      font-size: 12px; color: var(--muted); background: var(--card);
+      border: 1px solid var(--border); border-radius: 999px; padding: 3px 10px;
+    }
+
+    /* Terminal Preview Card */
+    .term-card {
+      background: #111114; border: 1px solid var(--border-strong); border-radius: 12px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, .55); overflow: hidden;
+    }
+    .term-head {
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 10px 14px; background: var(--card); border-bottom: 1px solid var(--border);
+    }
+    .term-dots { display: flex; gap: 6px; }
+    .term-dots span { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+    .term-dots .r { background: #ef4444; }
+    .term-dots .y { background: #f59e0b; }
+    .term-dots .g { background: #22c55e; }
+    .term-tabs { display: flex; gap: 4px; }
+    .term-tab {
+      background: transparent; color: var(--muted); border: 1px solid transparent;
+      border-radius: 6px; padding: 3px 9px; font-size: 12px; cursor: pointer;
+    }
+    .term-tab.active {
+      color: var(--text); background: #27272a; border-color: var(--border-strong);
+    }
+    .term-body {
+      padding: 16px 18px; font-family: var(--mono); font-size: 12.5px; line-height: 1.65;
+      min-height: 230px; overflow-x: auto; white-space: pre;
+    }
+    .t-prompt { color: var(--green); }
+    .t-cmd { color: var(--text); font-weight: 600; }
+    .t-accent { color: var(--accent); }
+    .t-warn { color: var(--yellow); }
+    .t-ok { color: var(--green); }
+    .t-muted { color: var(--muted); }
+    .t-sel {
+      background: rgba(56, 189, 248, .15); color: var(--text);
+      display: inline-block; width: 100%; border-radius: 4px;
+    }
+
+    /* Sections */
+    h2 { font-size: 23px; margin: 56px 0 18px; letter-spacing: -0.01em; }
+    .section-desc { color: var(--muted); font-size: 14px; margin: -10px 0 18px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; }
+    .feature {
+      background: var(--card); border: 1px solid var(--border); border-radius: 10px;
+      padding: 18px 20px; transition: border-color .15s;
+    }
+    .feature:hover { border-color: var(--border-strong); }
+    .feature h3 { font-size: 15px; margin-bottom: 6px; color: var(--text); }
+    .feature p { font-size: 13.5px; color: var(--muted); }
+    .feature code, td code, p code {
+      font-family: var(--mono); font-size: 12.5px; background: #27272a;
+      color: #e4e4e7; padding: 1px 5px; border-radius: 4px;
+    }
+
+    /* Install Tabs */
+    .install-box {
+      background: var(--card); border: 1px solid var(--border); border-radius: 12px;
+      overflow: hidden;
+    }
+    .install-tabs {
+      display: flex; border-bottom: 1px solid var(--border); background: #141417;
+      overflow-x: auto;
+    }
+    .install-tab {
+      background: transparent; color: var(--muted); border: none;
+      padding: 11px 18px; font-size: 13.5px; font-weight: 600; cursor: pointer;
+      border-bottom: 2px solid transparent; white-space: nowrap;
+    }
+    .install-tab.active { color: var(--text); border-bottom-color: var(--accent); }
+    .install-panel { padding: 18px 20px; display: none; }
+    .install-panel.active { display: block; }
+    .code-wrap { position: relative; }
+    pre {
+      background: #0d0d10; border: 1px solid var(--border); border-radius: 8px;
+      padding: 14px 84px 14px 16px; overflow-x: auto;
+      font-family: var(--mono); font-size: 13px; color: #e4e4e7; line-height: 1.6;
+    }
+    .copy-btn {
+      position: absolute; top: 10px; right: 10px;
+      background: var(--card); color: var(--muted); border: 1px solid var(--border-strong);
+      border-radius: 6px; padding: 4px 10px; font-size: 12px; cursor: pointer;
+    }
+    .copy-btn:hover { color: var(--text); border-color: var(--accent); }
+    .install-note { margin-top: 10px; font-size: 13px; color: var(--muted); }
+
+    /* Tables */
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 13.5px; }
+    th, td { text-align: left; padding: 11px 12px; border-bottom: 1px solid var(--border); vertical-align: top; }
+    th { color: var(--muted); font-weight: 500; white-space: nowrap; }
+    tr:hover td { background: rgba(255, 255, 255, .018); }
+    .cat-tag {
+      display: inline-block; font-size: 11px; font-weight: 600; padding: 2px 7px;
+      border-radius: 999px; border: 1px solid var(--border-strong); color: var(--muted);
+    }
+
+    /* Footer */
+    footer {
+      margin-top: 72px; padding-top: 24px; border-top: 1px solid var(--border);
+      color: var(--muted); font-size: 13px;
+      display: flex; justify-content: space-between; flex-wrap: wrap; gap: 12px;
+    }
+    footer .links { display: flex; gap: 16px; flex-wrap: wrap; }
+    footer a { color: var(--muted); text-decoration: none; }
+    footer a:hover { color: var(--text); }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <a class="logo" href="#">
+        <span class="dot"></span>
+        <span>gkit</span>
+        <span class="badge-ver">v0.1.2</span>
+      </a>
+      <nav>
+        <a href="#install" data-i18n="nav_install">快速安装</a>
+        <a href="#features" data-i18n="nav_features">核心特性</a>
+        <a href="#commands" data-i18n="nav_commands">命令速查</a>
+        <a href="#shells" data-i18n="nav_shells">多端兼容</a>
+        <a href="https://github.com/haoyinag/gkit/releases" target="_blank" rel="noopener">Releases</a>
+        <a href="https://github.com/haoyinag/gkit" target="_blank" rel="noopener">GitHub</a>
+        <button class="lang-btn" id="langToggle" type="button" aria-label="Switch language">EN</button>
+      </nav>
+    </header>
+
+    <section class="hero">
+      <div>
+        <h1 data-i18n="hero_title">让日常 Git 工作流顺手到忘记原命令</h1>
+        <p class="subtitle" data-i18n="hero_sub">
+          纯 Go 零依赖跨平台 Git 工作流 CLI。直接复用本机 Git 配置与 SSH 凭据，提供分支基准追踪、安全冲突归档、智能上游推送、毫秒级原地补全菜单与原生中英双语体验。
+        </p>
+        <div class="actions">
+          <a class="btn btn-primary" href="#install" data-i18n="cta_install">一键安装</a>
+          <a class="btn btn-secondary" href="https://github.com/haoyinag/gkit/releases" target="_blank" rel="noopener" data-i18n="cta_release">下载预编译包</a>
+          <a class="btn btn-secondary" href="https://github.com/haoyinag/gkit" target="_blank" rel="noopener" data-i18n="cta_source">查看源码</a>
+        </div>
+        <div class="meta-pills">
+          <span class="pill" data-i18n="pill_zero">纯 Go 零第三方依赖</span>
+          <span class="pill">Windows · macOS · Linux</span>
+          <span class="pill" data-i18n="pill_i18n">内置中文 / English</span>
+          <span class="pill">MIT License</span>
+        </div>
+      </div>
+
+      <div class="term-card">
+        <div class="term-head">
+          <div class="term-dots"><span class="r"></span><span class="y"></span><span class="g"></span></div>
+          <div class="term-tabs">
+            <button class="term-tab active" data-demo="complete" type="button" data-i18n="demo_tab_complete">原地补全</button>
+            <button class="term-tab" data-demo="branch" type="button" data-i18n="demo_tab_branch">建分支 &amp; 归档</button>
+            <button class="term-tab" data-demo="save" type="button" data-i18n="demo_tab_save">一键保存</button>
+          </div>
+        </div>
+        <div class="term-body" id="termBody"></div>
+      </div>
+    </section>
+
+    <section id="install">
+      <h2 data-i18n="install_title">一分钟安装并启用</h2>
+      <p class="section-desc" data-i18n="install_desc">安装后自动执行静态缓存配置，新开终端零进程启动开销，不触发杀软/DLP 拦截。</p>
+      <div class="install-box">
+        <div class="install-tabs">
+          <button class="install-tab active" data-install="ps" type="button">Windows (PowerShell)</button>
+          <button class="install-tab" data-install="sh" type="button">macOS / Linux</button>
+          <button class="install-tab" data-install="go" type="button">Go Install</button>
+          <button class="install-tab" data-install="scoop" type="button">Scoop</button>
+        </div>
+
+        <div class="install-panel active" id="panel-ps">
+          <div class="code-wrap">
+            <pre id="code-ps">irm https://raw.githubusercontent.com/haoyinag/gkit/master/scripts/install.ps1 | iex
+gkit setup --shell powershell --with-g --menu-tab</pre>
+            <button class="copy-btn" data-copy="code-ps" type="button" data-i18n="btn_copy">复制</button>
+          </div>
+          <p class="install-note" data-i18n="note_ps">安装至 <code>%LOCALAPPDATA%\gkit\bin</code> 并配置 <code>$PROFILE</code>；<code>--menu-tab</code> 将 Tab 绑定为方向键交互菜单。Git Bash 中可再运行 <code>gkit setup --shell bash --with-g</code>。</p>
+        </div>
+
+        <div class="install-panel" id="panel-sh">
+          <div class="code-wrap">
+            <pre id="code-sh">curl -fsSL https://raw.githubusercontent.com/haoyinag/gkit/master/scripts/install.sh | sh</pre>
+            <button class="copy-btn" data-copy="code-sh" type="button" data-i18n="btn_copy">复制</button>
+          </div>
+          <p class="install-note" data-i18n="note_sh">自动识别 macOS (Apple Silicon / Intel) 与 Linux (amd64 / arm64)，下载最新 Release 并写入 Zsh / Bash 静态初始化脚本。</p>
+        </div>
+
+        <div class="install-panel" id="panel-go">
+          <div class="code-wrap">
+            <pre id="code-go">go install github.com/haoyinag/gkit/cmd/gkit@latest
+gkit setup --with-g</pre>
+            <button class="copy-btn" data-copy="code-go" type="button" data-i18n="btn_copy">复制</button>
+          </div>
+          <p class="install-note" data-i18n="note_go">需要 Go 1.22+，零外部依赖，直接从源码编译安装。</p>
+        </div>
+
+        <div class="install-panel" id="panel-scoop">
+          <div class="code-wrap">
+            <pre id="code-scoop">scoop install https://raw.githubusercontent.com/haoyinag/gkit/master/packaging/scoop/gkit.json
+gkit setup --with-g</pre>
+            <button class="copy-btn" data-copy="code-scoop" type="button" data-i18n="btn_copy">复制</button>
+          </div>
+          <p class="install-note" data-i18n="note_scoop">通过仓库内置 Scoop 清单安装与原地升级，避免多路径旧版本冲突。</p>
+        </div>
+      </div>
+    </section>
+
+    <section id="features">
+      <h2 data-i18n="features_title">核心特性</h2>
+      <div class="grid">
+        <div class="feature">
+          <h3 data-i18n="f1_t">零冲突缩写 + 小驼峰兼容层</h3>
+          <p data-i18n="f1_d">主命令 <code>gkit</code> + 内置零冲突 2 字母缩写 <code>gk</code>（避开 PowerShell 的 <code>gi</code> 与 <code>alias g='git'</code>），默认提供 <code>gNew</code> / <code>gMerge</code> / <code>gSave</code> 等小驼峰函数，<code>--with-g</code> 可选启用 <code>g</code>。</p>
+        </div>
+        <div class="feature">
+          <h3 data-i18n="f2_t">分支基准追踪与安全建分支</h3>
+          <p data-i18n="f2_d">建分支自动记录 <code>branch.&lt;name&gt;.base</code>（缺失时回退 reflog），无参 <code>gMerge</code> 直接同步上游基准；自动检测 Windows/macOS 大小写冲突与引用路径冲突，单冲突自动归档并支持失败回滚。</p>
+        </div>
+        <div class="feature">
+          <h3 data-i18n="f3_t">毫秒级原地补全菜单（零黑屏）</h3>
+          <p data-i18n="f3_d">补全热路径绝不启动 <code>fzf</code>、不切全屏、不发 DSR 查询。Windows Git Bash 原地彩色列表支持方向键高亮与数字编号选择，选中只回填命令行，按回车才执行。</p>
+        </div>
+        <div class="feature">
+          <h3 data-i18n="f4_t">静态缓存秒级启动</h3>
+          <p data-i18n="f4_d"><code>gkit setup</code> 生成静态缓存初始化脚本（<code>gkit-init.ps1</code> / <code>init.bash</code> / <code>init.zsh</code>），新开终端零 <code>gkit</code> 进程派生，彻底避免冷启动卡顿或企业端点 Hook 误伤。</p>
+        </div>
+        <div class="feature">
+          <h3 data-i18n="f5_t">脚本友好与安全交互</h3>
+          <p data-i18n="f5_d"><code>gkit current</code> / <code>base</code> / <code>path</code> 仅向 <code>stdout</code> 输出纯净结果，提示与报错全走 <code>stderr</code>；重定向或 <code>NO_COLOR</code> 自动退化为纯文本；破坏性操作（如 <code>force</code>/<code>clean</code>）带确认保护。</p>
+        </div>
+        <div class="feature">
+          <h3 data-i18n="f6_t">原生中英双语（zh / en）</h3>
+          <p data-i18n="f6_d">自动跟随系统或 Shell 语言环境（中文系统默认中文），随时通过 <code>GKIT_LANG=en</code> 或 <code>GKIT_LANG=zh</code> 覆盖，全命令帮助、提示与补全描述均由单一注册表驱动。</p>
+        </div>
+      </div>
+    </section>
+
+    <section id="commands">
+      <h2 data-i18n="cmd_title">高频命令速查（共 32 个子命令）</h2>
+      <p class="section-desc" data-i18n="cmd_desc">所有子命令同时支持 <code>gkit &lt;cmd&gt;</code>、<code>gk &lt;cmd&gt;</code>、<code>g &lt;cmd&gt;</code>（启用 <code>--with-g</code>）及 <code>gXxxx</code> 小驼峰写法。</p>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th data-i18n="th_cat">分组</th>
+              <th data-i18n="th_cmd">子命令</th>
+              <th data-i18n="th_alias">小驼峰</th>
+              <th data-i18n="th_desc">作用说明</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr><td><span class="cat-tag" data-i18n="cat_branch">分支</span></td><td><code>new &lt;name&gt;</code></td><td><code>gNew</code></td><td data-i18n="c_new">基于当前分支建新分支并记录 base；检测大小写与路径冲突，单冲突自动归档为 <code>archive/&lt;old&gt;</code></td></tr>
+            <tr><td><span class="cat-tag" data-i18n="cat_branch">分支</span></td><td><code>local &lt;name&gt;</code></td><td><code>gLocal</code></td><td data-i18n="c_local">从当前 HEAD 创建纯本地分支（不触碰 origin）</td></tr>
+            <tr><td><span class="cat-tag" data-i18n="cat_branch">分支</span></td><td><code>change [name]</code></td><td><code>gChange</code></td><td data-i18n="c_change">切换分支；无参打开带最近提交摘要的交互式编号/过滤选择器</td></tr>
+            <tr><td><span class="cat-tag" data-i18n="cat_branch">分支</span></td><td><code>del [name]</code></td><td><code>gDel</code></td><td data-i18n="c_del">安全删除本地分支（支持 <code>-D</code> 强删、<code>--remote</code> 同步删远端）</td></tr>
+            <tr><td><span class="cat-tag" data-i18n="cat_branch">分支</span></td><td><code>clean</code></td><td><code>gClean</code></td><td data-i18n="c_clean">批量清理已合并或远端已删除（gone）的本地分支，确认后执行</td></tr>
+            <tr><td><span class="cat-tag" data-i18n="cat_branch">分支</span></td><td><code>current</code> / <code>base</code> / <code>copy</code></td><td><code>gCurrent</code> / <code>gBase</code> / <code>gCopy</code></td><td data-i18n="c_info">输出当前分支名、读取基准分支名、复制当前分支名到系统剪贴板</td></tr>
+            <tr><td><span class="cat-tag" data-i18n="cat_sync">同步</span></td><td><code>save &lt;msg&gt;</code></td><td><code>gSave</code></td><td data-i18n="c_save">组合命令：一键 <code>add -A</code> + <code>commit -m</code>，加 <code>--push</code> 可连续推送</td></tr>
+            <tr><td><span class="cat-tag" data-i18n="cat_sync">同步</span></td><td><code>merge [branch]</code></td><td><code>gMerge</code></td><td data-i18n="c_merge">先更新再合并基准/指定分支（支持 <code>--rebase</code>）</td></tr>
+            <tr><td><span class="cat-tag" data-i18n="cat_sync">同步</span></td><td><code>update</code> / <code>pick</code></td><td><code>gUpdate</code> / <code>gPick</code></td><td data-i18n="c_up">拉取当前分支最新代码 / Cherry-pick 指定提交（支持 <code>-c/-a/-q</code>）</td></tr>
+            <tr><td><span class="cat-tag" data-i18n="cat_sync">同步</span></td><td><code>push</code> / <code>publish</code> / <code>send</code> / <code>force</code></td><td><code>gPush</code> / <code>gPublish</code> / <code>gSend</code> / <code>gForce</code></td><td data-i18n="c_push">智能上游推送、强制建上游、快捷推送、带确认的 <code>--force-with-lease</code></td></tr>
+            <tr><td><span class="cat-tag" data-i18n="cat_inspect">检查</span></td><td><code>status</code> / <code>branch</code> / <code>diff</code> / <code>stage</code> / <code>commit</code> / <code>stash</code></td><td><code>gStatus</code> … <code>gStash</code></td><td data-i18n="c_daily">日常高频 Git 操作统一入口，保持一致的参数透传与中文提示</td></tr>
+            <tr><td><span class="cat-tag" data-i18n="cat_inspect">检查</span></td><td><code>log</code> / <code>graph</code> / <code>last</code> / <code>undo</code> / <code>path</code></td><td><code>gLog</code> … <code>gPath</code></td><td data-i18n="c_hist">按作者查提交、图形日志、最近一次提交、撤销暂存/提交、输出并复制原生路径</td></tr>
+            <tr><td><span class="cat-tag" data-i18n="cat_shell">集成</span></td><td><code>setup</code> / <code>init</code> / <code>list</code> / <code>menu</code> / <code>version</code></td><td><code>gList</code> / <code>gMenu</code></td><td data-i18n="c_shell">一键写入 Shell 静态配置、生成补全脚本、彩色命令目录、交互菜单</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="shells">
+      <h2 data-i18n="shells_title">跨平台与多 Shell 兼容矩阵</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th data-i18n="th_env">平台 / Shell</th>
+              <th data-i18n="th_setup">初始化命令</th>
+              <th data-i18n="th_comp">补全与交互特性</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>Windows · PowerShell 5.1 / 7+</strong></td>
+              <td><code>gkit setup --shell powershell --with-g --menu-tab</code></td>
+              <td data-i18n="s_ps">原生 <code>Register-ArgumentCompleter</code> + 可选 Tab 方向键 <code>MenuComplete</code> + VT 彩色自动开启 + 企业 DLP 安全写入</td>
+            </tr>
+            <tr>
+              <td><strong>Windows · Git Bash (MINGW64)</strong></td>
+              <td><code>gkit setup --shell bash --with-g</code></td>
+              <td data-i18n="s_gitbash">原地彩色编号菜单 + <code>↑/↓</code> 高亮重绘（CJK 宽度防折行）+ 自动 <code>unalias</code> 清理旧别名冲突</td>
+            </tr>
+            <tr>
+              <td><strong>Windows · CMD / Clink</strong></td>
+              <td><code>gkit init clink --with-g &gt; %LOCALAPPDATA%\clink\gkit.lua</code></td>
+              <td data-i18n="s_cmd">支持 <code>doskey</code> 宏与 Clink Lua 智能补全；双击 <code>gkit.exe</code> 自动进入交互菜单不闪退</td>
+            </tr>
+            <tr>
+              <td><strong>macOS · Zsh (Apple Silicon / Intel)</strong></td>
+              <td><code>gkit setup --shell zsh --with-g</code></td>
+              <td data-i18n="s_zsh">自动守卫 <code>compinit</code> + <code>menu select</code> 描述补全 + APFS 大小写冲突防护 + <code>pbcopy</code> UTF-8 支持</td>
+            </tr>
+            <tr>
+              <td><strong>Linux · Bash / Zsh</strong></td>
+              <td><code>gkit setup --with-g</code></td>
+              <td data-i18n="s_linux">兼容 Bash 3.2+ ~ 5.x 与 Zsh，支持 <code>wl-copy</code> / <code>xclip</code> / <code>xsel</code> 剪贴板自动探测</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <footer>
+      <span>MIT License · gkit</span>
+      <div class="links">
+        <a href="https://github.com/haoyinag/gkit/blob/master/docs/WORKFLOW.md" target="_blank" rel="noopener">Workflow</a>
+        <a href="https://github.com/haoyinag/gkit/blob/master/docs/ROADMAP.md" target="_blank" rel="noopener">Roadmap</a>
+        <a href="https://github.com/haoyinag/gkit/blob/master/CHANGELOG.md" target="_blank" rel="noopener">Changelog</a>
+        <a href="https://github.com/haoyinag/gkit/blob/master/SECURITY.md" target="_blank" rel="noopener">Security</a>
+        <a href="https://github.com/haoyinag/gkit" target="_blank" rel="noopener">GitHub Repository</a>
+      </div>
+    </footer>
+  </div>
+
+  <script>
+    (function () {
+      const i18n = {
+        zh: {
+          nav_install: "快速安装",
+          nav_features: "核心特性",
+          nav_commands: "命令速查",
+          nav_shells: "多端兼容",
+          hero_title: "让日常 Git 工作流顺手到忘记原命令",
+          hero_sub: "纯 Go 零依赖跨平台 Git 工作流 CLI。直接复用本机 Git 配置与 SSH 凭据，提供分支基准追踪、安全冲突归档、智能上游推送、毫秒级原地补全菜单与原生中英双语体验。",
+          cta_install: "一键安装",
+          cta_release: "下载预编译包",
+          cta_source: "查看源码",
+          pill_zero: "纯 Go 零第三方依赖",
+          pill_i18n: "内置中文 / English",
+          demo_tab_complete: "原地补全",
+          demo_tab_branch: "建分支 & 归档",
+          demo_tab_save: "一键保存",
+          install_title: "一分钟安装并启用",
+          install_desc: "安装后自动执行静态缓存配置，新开终端零进程启动开销，不触发杀软/DLP 拦截。",
+          btn_copy: "复制",
+          btn_copied: "已复制",
+          note_ps: '安装至 <code>%LOCALAPPDATA%\\gkit\\bin</code> 并配置 <code>$PROFILE</code>；<code>--menu-tab</code> 将 Tab 绑定为方向键交互菜单。Git Bash 中可再运行 <code>gkit setup --shell bash --with-g</code>。',
+          note_sh: "自动识别 macOS (Apple Silicon / Intel) 与 Linux (amd64 / arm64)，下载最新 Release 并写入 Zsh / Bash 静态初始化脚本。",
+          note_go: "需要 Go 1.22+，零外部依赖，直接从源码编译安装。",
+          note_scoop: "通过仓库内置 Scoop 清单安装与原地升级，避免多路径旧版本冲突。",
+          features_title: "核心特性",
+          f1_t: "零冲突缩写 + 小驼峰兼容层",
+          f1_d: '主命令 <code>gkit</code> + 内置零冲突 2 字母缩写 <code>gk</code>（避开 PowerShell 的 <code>gi</code> 与 <code>alias g=\'git\'</code>），默认提供 <code>gNew</code> / <code>gMerge</code> / <code>gSave</code> 等小驼峰函数，<code>--with-g</code> 可选启用 <code>g</code>。',
+          f2_t: "分支基准追踪与安全建分支",
+          f2_d: "建分支自动记录 <code>branch.&lt;name&gt;.base</code>（缺失时回退 reflog），无参 <code>gMerge</code> 直接同步上游基准；自动检测 Windows/macOS 大小写冲突与引用路径冲突，单冲突自动归档并支持失败回滚。",
+          f3_t: "毫秒级原地补全菜单（零黑屏）",
+          f3_d: "补全热路径绝不启动 <code>fzf</code>、不切全屏、不发 DSR 查询。Windows Git Bash 原地彩色列表支持方向键高亮与数字编号选择，选中只回填命令行，按回车才执行。",
+          f4_t: "静态缓存秒级启动",
+          f4_d: "<code>gkit setup</code> 生成静态缓存初始化脚本（<code>gkit-init.ps1</code> / <code>init.bash</code> / <code>init.zsh</code>），新开终端零 <code>gkit</code> 进程派生，彻底避免冷启动卡顿或企业端点 Hook 误伤。",
+          f5_t: "脚本友好与安全交互",
+          f5_d: "<code>gkit current</code> / <code>base</code> / <code>path</code> 仅向 <code>stdout</code> 输出纯净结果，提示与报错全走 <code>stderr</code>；重定向或 <code>NO_COLOR</code> 自动退化为纯文本；破坏性操作（如 <code>force</code>/<code>clean</code>）带确认保护。",
+          f6_t: "原生中英双语（zh / en）",
+          f6_d: "自动跟随系统或 Shell 语言环境（中文系统默认中文），随时通过 <code>GKIT_LANG=en</code> 或 <code>GKIT_LANG=zh</code> 覆盖，全命令帮助、提示与补全描述均由单一注册表驱动。",
+          cmd_title: "高频命令速查（共 32 个子命令）",
+          cmd_desc: "所有子命令同时支持 <code>gkit &lt;cmd&gt;</code>、<code>gk &lt;cmd&gt;</code>、<code>g &lt;cmd&gt;</code>（启用 <code>--with-g</code>）及 <code>gXxxx</code> 小驼峰写法。",
+          th_cat: "分组", th_cmd: "子命令", th_alias: "小驼峰", th_desc: "作用说明",
+          cat_branch: "分支", cat_sync: "同步", cat_inspect: "检查", cat_shell: "集成",
+          c_new: "基于当前分支建新分支并记录 base；检测大小写与路径冲突，单冲突自动归档为 <code>archive/&lt;old&gt;</code>",
+          c_local: "从当前 HEAD 创建纯本地分支（不触碰 origin）",
+          c_change: "切换分支；无参打开带最近提交摘要的交互式编号/过滤选择器",
+          c_del: "安全删除本地分支（支持 <code>-D</code> 强删、<code>--remote</code> 同步删远端）",
+          c_clean: "批量清理已合并或远端已删除（gone）的本地分支，确认后执行",
+          c_info: "输出当前分支名、读取基准分支名、复制当前分支名到系统剪贴板",
+          c_save: "组合命令：一键 <code>add -A</code> + <code>commit -m</code>，加 <code>--push</code> 可连续推送",
+          c_merge: "先更新再合并基准/指定分支（支持 <code>--rebase</code>）",
+          c_up: "拉取当前分支最新代码 / Cherry-pick 指定提交（支持 <code>-c/-a/-q</code>）",
+          c_push: "智能上游推送、强制建上游、快捷推送、带确认的 <code>--force-with-lease</code>",
+          c_daily: "日常高频 Git 操作统一入口，保持一致的参数透传与中文提示",
+          c_hist: "按作者查提交、图形日志、最近一次提交、撤销暂存/提交、输出并复制原生路径",
+          c_shell: "一键写入 Shell 静态配置、生成补全脚本、彩色命令目录、交互菜单",
+          shells_title: "跨平台与多 Shell 兼容矩阵",
+          th_env: "平台 / Shell", th_setup: "初始化命令", th_comp: "补全与交互特性",
+          s_ps: "原生 <code>Register-ArgumentCompleter</code> + 可选 Tab 方向键 <code>MenuComplete</code> + VT 彩色自动开启 + 企业 DLP 安全写入",
+          s_gitbash: "原地彩色编号菜单 + <code>↑/↓</code> 高亮重绘（CJK 宽度防折行）+ 自动 <code>unalias</code> 清理旧别名冲突",
+          s_cmd: "支持 <code>doskey</code> 宏与 Clink Lua 智能补全；双击 <code>gkit.exe</code> 自动进入交互菜单不闪退",
+          s_zsh: "自动守卫 <code>compinit</code> + <code>menu select</code> 描述补全 + APFS 大小写冲突防护 + <code>pbcopy</code> UTF-8 支持",
+          s_linux: "兼容 Bash 3.2+ ~ 5.x 与 Zsh，支持 <code>wl-copy</code> / <code>xclip</code> / <code>xsel</code> 剪贴板自动探测"
+        },
+        en: {
+          nav_install: "Install",
+          nav_features: "Features",
+          nav_commands: "Commands",
+          nav_shells: "Shells",
+          hero_title: "A Git workflow CLI fast enough to feel native",
+          hero_sub: "Pure Go, zero-dependency, cross-platform Git CLI. Reuses your existing Git config and SSH credentials while adding branch base tracking, safe ref-conflict archiving, smart pushing, and zero-lag inline shell completions.",
+          cta_install: "Quick Install",
+          cta_release: "Download Releases",
+          cta_source: "View Source",
+          pill_zero: "Pure Go · Zero Deps",
+          pill_i18n: "Built-in EN / 中文",
+          demo_tab_complete: "Inline Menu",
+          demo_tab_branch: "Safe Branch",
+          demo_tab_save: "Quick Save",
+          install_title: "Install in under a minute",
+          install_desc: "Setup writes a static cached init script so every new terminal opens instantly with zero extra process spawn.",
+          btn_copy: "Copy",
+          btn_copied: "Copied",
+          note_ps: 'Installs to <code>%LOCALAPPDATA%\\gkit\\bin</code> and updates <code>$PROFILE</code>; <code>--menu-tab</code> binds Tab to interactive MenuComplete. For Git Bash, run <code>gkit setup --shell bash --with-g</code>.',
+          note_sh: "Detects macOS (Apple Silicon / Intel) and Linux (amd64 / arm64), downloads the latest Release, and configures Zsh / Bash.",
+          note_go: "Requires Go 1.22+. Zero external dependencies; compiles directly from source.",
+          note_scoop: "Install and upgrade cleanly in place with the bundled Scoop manifest.",
+          features_title: "Key Features",
+          f1_t: "Zero-Collision Shorthand + CamelCase",
+          f1_d: 'Primary <code>gkit</code> + built-in 2-letter <code>gk</code> (avoiding PowerShell <code>gi</code> and <code>alias g=\'git\'</code>), plus <code>gNew</code>/<code>gMerge</code>/<code>gSave</code> wrappers and opt-in <code>--with-g</code>.',
+          f2_t: "Branch Base Tracking & Safe Creation",
+          f2_d: "Records <code>branch.&lt;name&gt;.base</code> on creation (with reflog fallback) so <code>gMerge</code> syncs automatically; detects Windows/macOS case collisions and archives single ref-path conflicts with rollback.",
+          f3_t: "Zero-Lag Inline Completion Menu",
+          f3_d: "No <code>fzf</code> startup delay, no alternate-screen flicker, and no terminal DSR stalls. Windows Git Bash renders a colored inline menu with arrow-key highlight and number selection.",
+          f4_t: "Static Cached Shell Startup",
+          f4_d: "<code>gkit setup</code> writes static cached scripts (<code>gkit-init.ps1</code> / <code>init.bash</code> / <code>init.zsh</code>) so opening terminals spawns zero <code>gkit</code> processes.",
+          f5_t: "Script-Friendly & Safe by Default",
+          f5_d: "<code>gkit current</code> / <code>base</code> / <code>path</code> write strictly to <code>stdout</code>; diagnostics go to <code>stderr</code>; <code>NO_COLOR</code> & pipes degrade cleanly; destructive ops require confirmation.",
+          f6_t: "Built-in Bilingual UI (zh / en)",
+          f6_d: "Auto-detects OS/shell locale and can be overridden anytime with <code>GKIT_LANG=en</code> or <code>GKIT_LANG=zh</code>. Driven by a single command registry.",
+          cmd_title: "Command Reference (32 Subcommands)",
+          cmd_desc: "Every subcommand works via <code>gkit &lt;cmd&gt;</code>, <code>gk &lt;cmd&gt;</code>, <code>g &lt;cmd&gt;</code> (with <code>--with-g</code>), and camelCase <code>gXxxx</code>.",
+          th_cat: "Group", th_cmd: "Subcommand", th_alias: "CamelCase", th_desc: "Description",
+          cat_branch: "Branch", cat_sync: "Sync", cat_inspect: "Inspect", cat_shell: "Shell",
+          c_new: "Create branch from current HEAD, record base, check case/path conflicts, and archive single conflict to <code>archive/&lt;old&gt;</code>",
+          c_local: "Create and switch to a local-only branch without touching origin",
+          c_change: "Switch branches; opens an interactive numbered/filter picker with commit summaries when no arg is given",
+          c_del: "Safely delete a local branch (supports <code>-D</code> force and <code>--remote</code>)",
+          c_clean: "Batch-prune merged or remote-gone local branches after confirmation",
+          c_info: "Print current branch, resolve base branch, or copy current branch name to clipboard",
+          c_save: "Composite command: <code>add -A</code> + <code>commit -m</code>, plus optional <code>--push</code>",
+          c_merge: "Pull and merge base (or specified) branch (supports <code>--rebase</code>)",
+          c_up: "Pull latest changes for current branch / cherry-pick commits (<code>-c/-a/-q</code>)",
+          c_push: "Smart upstream push, forced upstream publish, quick send, and confirmed <code>--force-with-lease</code>",
+          c_daily: "Unified wrappers for daily Git operations with consistent flag passthrough and localized hints",
+          c_hist: "Author-filtered log, graph log, latest commit, undo stage/commit, and copy native path",
+          c_shell: "Idempotent shell setup, completion generator, colored command catalog, and interactive menu",
+          shells_title: "Cross-Platform & Shell Matrix",
+          th_env: "Platform / Shell", th_setup: "Setup Command", th_comp: "Completion & UX Highlights",
+          s_ps: "Native <code>Register-ArgumentCompleter</code>, opt-in Tab <code>MenuComplete</code>, auto Windows VT colors, and DLP-safe profile writes",
+          s_gitbash: "Inline colored menu with <code>↑/↓</code> highlight redraw (CJK width-safe) and auto <code>unalias</code> conflict cleanup",
+          s_cmd: "Supports <code>doskey</code> macros and Clink Lua completions; double-clicking <code>gkit.exe</code> opens interactive menu cleanly",
+          s_zsh: "Automatic <code>compinit</code> guard, <code>menu select</code> with descriptions, APFS case-collision checks, and UTF-8 <code>pbcopy</code>",
+          s_linux: "Compatible with Bash 3.2+ ~ 5.x and Zsh; auto-detects <code>wl-copy</code> / <code>xclip</code> / <code>xsel</code>"
+        }
+      };
+
+      const demos = {
+        zh: {
+          complete:
+`<span class="t-prompt">$</span> <span class="t-cmd">gl</span><span class="t-muted">&lt;Tab&gt;</span>
+<span class="t-muted">选择候选项（↑/↓ 移动，数字或回车确认，Esc/空回车取消）</span>
+   <span class="t-accent">1.</span> <span class="t-cmd">gLast</span>     <span class="t-muted">查看最近一次提交的概要与文件变更</span>
+<span class="t-sel"> &gt; <span class="t-accent">2.</span> <span class="t-cmd">gList</span>     <span class="t-muted">展示全部命令目录、小驼峰别名与参数规则</span></span>
+   <span class="t-accent">3.</span> <span class="t-cmd">gLocal</span>    <span class="t-muted">从当前 HEAD 创建纯本地分支（不触碰 origin）</span>
+   <span class="t-accent">4.</span> <span class="t-cmd">gLog</span>      <span class="t-muted">按作者名/邮箱筛选当前分支提交历史</span>
+<span class="t-accent">编号/回车 [gList] &gt;</span>
+<span class="t-prompt">$</span> <span class="t-cmd">gList</span>`,
+          branch:
+`<span class="t-prompt">$</span> <span class="t-cmd">gk new feature/alex/demo-v1</span>
+<span class="t-muted">[1/4] 同步 origin 并检查本地引用冲突...</span>
+<span class="t-warn">[归档] 检测到路径冲突: feature/alex -&gt; archive/feature/alex</span>
+<span class="t-muted">[2/4] 基于 main 创建 feature/alex/demo-v1</span>
+<span class="t-muted">[3/4] 记录基准分支 branch.feature/alex/demo-v1.base = main</span>
+<span class="t-ok">[完成] 已切换至 feature/alex/demo-v1（无参 gk merge 将自动同步 main）</span>`,
+          save:
+`<span class="t-prompt">$</span> <span class="t-cmd">gSave "feat: add user profile card" --push</span>
+<span class="t-muted">[1/3] 暂存全部变更 (git add -A)</span>
+<span class="t-muted">[2/3] 提交变更 (git commit -m "feat: add user profile card")</span>
+<span class="t-ok">[feature/alex/demo-v1 9a3f2c1] feat: add user profile card</span>
+<span class="t-muted">[3/3] 推送至 origin/feature/alex/demo-v1 ? [y/N]:</span> y
+<span class="t-ok">[完成] 已建立上游并推送成功</span>`
+        },
+        en: {
+          complete:
+`<span class="t-prompt">$</span> <span class="t-cmd">gl</span><span class="t-muted">&lt;Tab&gt;</span>
+<span class="t-muted">Select candidate (Up/Down move, number or Enter confirm, Esc cancel)</span>
+   <span class="t-accent">1.</span> <span class="t-cmd">gLast</span>     <span class="t-muted">Show latest commit summary and changed files</span>
+<span class="t-sel"> &gt; <span class="t-accent">2.</span> <span class="t-cmd">gList</span>     <span class="t-muted">Display command catalog, aliases, and routing</span></span>
+   <span class="t-accent">3.</span> <span class="t-cmd">gLocal</span>    <span class="t-muted">Create local branch from HEAD without origin</span>
+   <span class="t-accent">4.</span> <span class="t-cmd">gLog</span>      <span class="t-muted">Show current branch commits matching author</span>
+<span class="t-accent">Number/Enter [gList] &gt;</span>
+<span class="t-prompt">$</span> <span class="t-cmd">gList</span>`,
+          branch:
+`<span class="t-prompt">$</span> <span class="t-cmd">gk new feature/alex/demo-v1</span>
+<span class="t-muted">[1/4] Fetching origin and checking local ref conflicts...</span>
+<span class="t-warn">[archive] Ref-path conflict archived: feature/alex -&gt; archive/feature/alex</span>
+<span class="t-muted">[2/4] Creating feature/alex/demo-v1 from main</span>
+<span class="t-muted">[3/4] Recorded branch.feature/alex/demo-v1.base = main</span>
+<span class="t-ok">[done] Switched to feature/alex/demo-v1 (gk merge will sync main)</span>`,
+          save:
+`<span class="t-prompt">$</span> <span class="t-cmd">gSave "feat: add user profile card" --push</span>
+<span class="t-muted">[1/3] Staging all changes (git add -A)</span>
+<span class="t-muted">[2/3] Committing ("feat: add user profile card")</span>
+<span class="t-ok">[feature/alex/demo-v1 9a3f2c1] feat: add user profile card</span>
+<span class="t-muted">[3/3] Push to origin/feature/alex/demo-v1 ? [y/N]:</span> y
+<span class="t-ok">[done] Upstream configured and pushed</span>`
+        }
+      };
+
+      let lang = (navigator.language || "zh").toLowerCase().startsWith("zh") ? "zh" : "en";
+      let activeDemo = "complete";
+
+      function applyLang() {
+        document.documentElement.lang = lang === "zh" ? "zh-CN" : "en";
+        document.getElementById("langToggle").textContent = lang === "zh" ? "EN" : "中文";
+        document.querySelectorAll("[data-i18n]").forEach((el) => {
+          const key = el.getAttribute("data-i18n");
+          if (i18n[lang][key] !== undefined) {
+            el.innerHTML = i18n[lang][key];
+          }
+        });
+        renderDemo();
+      }
+
+      function renderDemo() {
+        document.getElementById("termBody").innerHTML = demos[lang][activeDemo];
+      }
+
+      document.getElementById("langToggle").addEventListener("click", () => {
+        lang = lang === "zh" ? "en" : "zh";
+        applyLang();
+      });
+
+      document.querySelectorAll(".term-tab").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          document.querySelectorAll(".term-tab").forEach((b) => b.classList.remove("active"));
+          btn.classList.add("active");
+          activeDemo = btn.getAttribute("data-demo");
+          renderDemo();
+        });
+      });
+
+      document.querySelectorAll(".install-tab").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const target = btn.getAttribute("data-install");
+          document.querySelectorAll(".install-tab").forEach((b) => b.classList.remove("active"));
+          document.querySelectorAll(".install-panel").forEach((p) => p.classList.remove("active"));
+          btn.classList.add("active");
+          document.getElementById("panel-" + target).classList.add("active");
+        });
+      });
+
+      document.querySelectorAll(".copy-btn").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          const codeEl = document.getElementById(btn.getAttribute("data-copy"));
+          if (!codeEl) return;
+          try {
+            await navigator.clipboard.writeText(codeEl.textContent.trim());
+            btn.textContent = i18n[lang].btn_copied;
+            setTimeout(() => { btn.textContent = i18n[lang].btn_copy; }, 1600);
+          } catch (_) {}
+        });
+      });
+
+      applyLang();
+    })();
+  </script>
+</body>
+</html>

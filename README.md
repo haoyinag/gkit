@@ -1,5 +1,12 @@
 # gkit
 
+[![CI](https://github.com/haoyinag/gkit/actions/workflows/ci.yml/badge.svg)](https://github.com/haoyinag/gkit/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/haoyinag/gkit)](https://github.com/haoyinag/gkit/releases)
+[![Pages](https://img.shields.io/badge/Docs-GitHub%20Pages-38bdf8.svg)](https://haoyinag.github.io/gkit/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
+
+> **Project Homepage**: [https://haoyinag.github.io/gkit/](https://haoyinag.github.io/gkit/)
+
 A fast, zero-dependency, cross-platform Git workflow CLI written in Go.
 
 `gkit` wraps your system `git` binary—reusing your existing Git config, credentials, and SSH setup—while adding branch base tracking, ref-path conflict archiving, smart upstream pushing, and low-latency shell completions across Windows, macOS, and Linux.
@@ -17,7 +24,7 @@ A fast, zero-dependency, cross-platform Git workflow CLI written in Go.
 
 ## Installation
 
-### One-Line Install (Recommended, after first GitHub Release)
+### One-Line Install (Recommended)
 
 **Windows (PowerShell):**
 
@@ -38,9 +45,14 @@ go install github.com/haoyinag/gkit/cmd/gkit@latest
 gkit setup --with-g
 ```
 
-### Prebuilt Binaries
+### Prebuilt Binaries & Scoop
 
-Download the archive for your OS and architecture from GitHub Releases and place `gkit` (or `gkit.exe`) on your `PATH`.
+- Download the archive for your OS and architecture from [GitHub Releases](https://github.com/haoyinag/gkit/releases) and place `gkit` (or `gkit.exe`) on your `PATH`.
+- Windows [Scoop](https://scoop.sh/) manifest ([packaging/scoop/gkit.json](./packaging/scoop/gkit.json)):
+  ```powershell
+  scoop install https://raw.githubusercontent.com/haoyinag/gkit/master/packaging/scoop/gkit.json
+  gkit setup --with-g
+  ```
 
 ### Upgrading
 
@@ -196,10 +208,15 @@ export GKIT_LANG=en   # English
 gkit setup --with-g
 ```
 
-## Architecture, Workflows & Acceptance
+## Documentation, Governance & Community
 
-- [docs/WORKFLOW.md](./docs/WORKFLOW.md): Mermaid flowcharts for system architecture, shell setup, `gkit new` conflict archiving/rollback, `gkit merge`/`gkit push`, and optimization status.
-- [docs/ACCEPTANCE.md](./docs/ACCEPTANCE.md): Multi-shell real-device acceptance checklist and completion latency log.
+- **Homepage**: [https://haoyinag.github.io/gkit/](https://haoyinag.github.io/gkit/) (source in [docs/index.html](./docs/index.html))
+- **Architecture & Workflows**: [docs/WORKFLOW.md](./docs/WORKFLOW.md)
+- **Roadmap**: [docs/ROADMAP.md](./docs/ROADMAP.md)
+- **Acceptance Checklist**: [docs/ACCEPTANCE.md](./docs/ACCEPTANCE.md)
+- **Changelog**: [CHANGELOG.md](./CHANGELOG.md)
+- **Security & Privacy**: [SECURITY.md](./SECURITY.md)
+- **Contributing**: [CONTRIBUTING.md](./CONTRIBUTING.md) · **Agent/Contributor Contract**: [AGENTS.md](./AGENTS.md)
 
 ## License
 
