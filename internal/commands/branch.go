@@ -253,3 +253,231 @@ func Local(ctx *Context, args []string) int {
 	}
 	return ctx.RunStep("Create and switch to "+args[0]+" from "+current, "checkout", "-b", args[0])
 }
+
+func isProtectedBranch(name string) bool {
+	switch strings.ToLower(name) {
+	case "main", "master", "develop", "dev":
+		return true
+	default:
+		return false
+	}
+}
+
+func formatBranchDesc(relDate, tag, subject string) string {
+	if r := []rune(subject); len(r) > 48 {
+		subject = string(r[:45]) + "..."
+	}
+	var parts []string
+	if tag != "" {
+		parts = append(parts, tag)
+	}
+	if relDate != "" {
+		parts = append(parts, "("+relDate+")")
+	}
+	if subject != "" {
+		parts = append(parts, subject)
+	}
+	return strings.Join(parts, " ")
+}
+
+// Del implements `gkit del [branch]`: safely deletes a local branch (with force-delete fallback)
+// and optionally removes origin/<branch> and recorded branch.<name>.base metadata.
+func Del(ctx *Context, args []string) int {
+	current, _ := ctx.Git.CurrentBranch()
+	branch := ""
+	if len(args) > 0 && strings.TrimSpace(args[0]) != "" {
+		branch = strings.TrimSpace(args[0])
+	} else {
+		infos, err := ctx.Git.LocalBranchInfos()
+		if err != nil {
+			ctx.UI.Error("Failed to list local branches.")
+			return gitx.ExitCode(err)
+		}
+		var opts []ui.SelectOption
+		for _, b := range infos {
+			if b.Current || b.Name == current {
+				continue
+			}
+			tag := ""
+			if b.Track == "[gone]" {
+				tag = "[gone]"
+			}
+			opts = append(opts, ui.SelectOption{
+				Value: b.Name,
+				Label: b.Name,
+				Desc:  formatBranchDesc(b.RelDate, tag, b.Subject),
+			})
+		}
+		if len(opts) == 0 {
+			ctx.UI.Info("No other local branches available to delete.")
+			return 0
+		}
+		selected, ok, err := ctx.UI.SelectOptions("Select local branch to delete", opts)
+		if err != nil {
+			ctx.UI.Error("Branch selection failed: %v", err)
+			return 1
+		}
+		if !ok || selected == "" {
+			ctx.UI.Info("Cancelled.")
+			return 0
+		}
+		branch = selected
+	}
+
+	if branch == current {
+		ctx.UI.Error("Cannot delete the currently checked-out branch %s. Switch to another branch first.", branch)
+		return 1
+	}
+	if !ctx.Git.LocalBranchExists(branch) {
+		ctx.UI.Error("Local branch %s does not exist.", branch)
+		return 1
+	}
+
+	if isProtectedBranch(branch) {
+		ok, err := ctx.UI.Confirm(fmt.Sprintf("Branch %s looks like a primary branch. Delete it anyway? (y/N): ", branch))
+		if err != nil || !ok {
+			ctx.UI.Info("Cancelled.")
+			return 0
+		}
+	}
+
+	if err := ctx.Git.RunStreamingNoInput("branch", "-d", branch); err != nil {
+		ctx.UI.Warn("Branch %s is not fully merged.", branch)
+		forceOK, confirmErr := ctx.UI.Confirm(fmt.Sprintf("Force delete local branch %s with -D? (y/N): ", branch))
+		if confirmErr != nil {
+			ctx.UI.Error("Failed to read confirmation: %v", confirmErr)
+			return 1
+		}
+		if !forceOK {
+			ctx.UI.Info("Cancelled.")
+			return 0
+		}
+		if code := ctx.RunStepNoInput("Force delete local branch "+branch, "branch", "-D", branch); code != 0 {
+			return code
+		}
+	} else {
+		ctx.UI.OK("Deleted local branch %s.", branch)
+	}
+	_ = ctx.Git.ConfigUnsetLocal("branch." + branch + ".base")
+
+	if ctx.Git.HasRemote("origin") {
+		existsRemote, _, _ := ctx.Git.RemoteBranchExists(branch)
+		if existsRemote {
+			delRemote, err := ctx.UI.Confirm(fmt.Sprintf("Also delete remote branch origin/%s? (y/N): ", branch))
+			if err != nil {
+				ctx.UI.Error("Failed to read remote confirmation: %v", err)
+				return 1
+			}
+			if delRemote {
+				if code := ctx.RunStep("Delete remote branch origin/"+branch, "push", "origin", "--delete", branch); code != 0 {
+					return code
+				}
+			}
+		}
+	}
+	return 0
+}
+
+// Clean implements `gkit clean [--force|-D]`: prunes origin and deletes merged or [gone] local branches after confirmation.
+func Clean(ctx *Context, args []string) int {
+	force := false
+	for _, arg := range args {
+		if arg == "--force" || arg == "-D" || arg == "-f" {
+			force = true
+		}
+	}
+
+	if ctx.Git.HasRemote("origin") {
+		if code := ctx.RunStepNoInput("Prune stale origin references", "fetch", "origin", "--prune"); code != 0 {
+			return code
+		}
+	}
+
+	infos, err := ctx.Git.LocalBranchInfos()
+	if err != nil {
+		ctx.UI.Error("Failed to list local branches.")
+		return gitx.ExitCode(err)
+	}
+	merged, err := ctx.Git.MergedBranches()
+	if err != nil {
+		ctx.UI.Error("Failed to inspect merged branches.")
+		return gitx.ExitCode(err)
+	}
+
+	type staleBranch struct {
+		info   gitx.BranchInfo
+		reason string
+	}
+	var candidates []staleBranch
+	for _, b := range infos {
+		if b.Current || isProtectedBranch(b.Name) {
+			continue
+		}
+		isGone := b.Track == "[gone]"
+		isMerged := merged[b.Name]
+		if !isGone && !isMerged {
+			continue
+		}
+		reason := "[merged]"
+		if isGone && isMerged {
+			reason = "[gone, merged]"
+		} else if isGone {
+			reason = "[gone]"
+		}
+		candidates = append(candidates, staleBranch{info: b, reason: reason})
+	}
+
+	if len(candidates) == 0 {
+		ctx.UI.Info("No stale or merged local branches to clean.")
+		return 0
+	}
+
+	maxLen := 0
+	for _, c := range candidates {
+		if len(c.info.Name) > maxLen {
+			maxLen = len(c.info.Name)
+		}
+	}
+	if maxLen > 32 {
+		maxLen = 32
+	}
+
+	ctx.UI.Info("Found %d stale/merged local branch(es):", len(candidates))
+	for i, c := range candidates {
+		desc := formatBranchDesc(c.info.RelDate, c.reason, c.info.Subject)
+		if ctx.UI.ColorErr {
+			fmt.Fprintf(ctx.UI.Err, "  \x1b[33m%2d.\x1b[0m \x1b[1;36m%-*s\x1b[0m  \x1b[2m%s\x1b[0m\n", i+1, maxLen, c.info.Name, desc)
+		} else {
+			fmt.Fprintf(ctx.UI.Err, "  %2d. %-*s  %s\n", i+1, maxLen, c.info.Name, desc)
+		}
+	}
+
+	ok, err := ctx.UI.Confirm(fmt.Sprintf("Delete these %d local branch(es)? (y/N): ", len(candidates)))
+	if err != nil {
+		ctx.UI.Error("Failed to read confirmation: %v", err)
+		return 1
+	}
+	if !ok {
+		ctx.UI.Info("Cancelled.")
+		return 0
+	}
+
+	deleted := 0
+	skipped := 0
+	for _, c := range candidates {
+		flag := "-d"
+		if force {
+			flag = "-D"
+		}
+		if err := ctx.Git.Quiet("branch", flag, c.info.Name); err != nil {
+			ctx.UI.Warn("Skipped %s (not fully merged into HEAD; use `gkit clean --force` or `gkit del %s`).", c.info.Name, c.info.Name)
+			skipped++
+			continue
+		}
+		_ = ctx.Git.ConfigUnsetLocal("branch." + c.info.Name + ".base")
+		ctx.UI.OK("Deleted %s %s.", c.info.Name, c.reason)
+		deleted++
+	}
+	ctx.UI.Info("Clean finished: %d deleted, %d skipped.", deleted, skipped)
+	return 0
+}

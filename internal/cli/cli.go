@@ -59,6 +59,10 @@ func Run(ctx *commands.Context, args []string) int {
 		return commands.Change(ctx, rest)
 	case "local":
 		return commands.Local(ctx, rest)
+	case "del":
+		return commands.Del(ctx, rest)
+	case "clean":
+		return commands.Clean(ctx, rest)
 	case "copy":
 		return commands.Copy(ctx, rest)
 	case "path":
@@ -85,6 +89,8 @@ func Run(ctx *commands.Context, args []string) int {
 		return commands.Stage(ctx, rest)
 	case "commit":
 		return commands.Commit(ctx, rest)
+	case "save":
+		return commands.Save(ctx, rest)
 	case "stash":
 		return commands.Stash(ctx, rest)
 	case "last":
@@ -338,7 +344,7 @@ func runMenu(ctx *commands.Context) int {
 	for _, chosen := range specs {
 		if chosen.Name == selected {
 			switch chosen.Name {
-			case "current", "branch", "base", "copy", "path", "status", "diff", "stash", "last", "list", "update", "send", "push", "publish", "force", "undo", "log", "graph", "change", "version":
+			case "current", "branch", "base", "del", "clean", "copy", "path", "status", "diff", "stash", "last", "list", "update", "send", "push", "publish", "force", "undo", "log", "graph", "change", "version":
 				return Run(ctx, []string{chosen.Name})
 			default:
 				printCommandHelp(ctx, chosen)

@@ -501,3 +501,48 @@ func TestNewOfflineAndNoOriginLocalRepo(t *testing.T) {
 		t.Fatalf("expected --offline creation to succeed, got %d", code)
 	}
 }
+
+func TestDelCleanAndSaveWorkflows(t *testing.T) {
+	env := setupGitEnv(t)
+
+	// 1. `gkit save` without args prints annotated usage.
+	if code, _, stderr := env.run("", "save"); code == 0 || !strings.Contains(stderr, "Usage:") {
+		t.Fatalf("expected missing-arg usage for save, got code=%d stderr=%q", code, stderr)
+	}
+
+	// 2. Create feature branch, make a file, and run `gkit save <msg> --push` (confirm push).
+	mustGit(t, env.workDir, "checkout", "-b", "feature/alex/save-and-del")
+	mustGit(t, env.workDir, "config", "--local", "branch.feature/alex/save-and-del.base", "main")
+	writeTestFile(t, filepath.Join(env.workDir, "saved.txt"), "saved\n")
+	code, _, stderr := env.run("y\n", "save", "feat: add saved file", "--push")
+	if code != 0 {
+		t.Fatalf("expected save --push to succeed, got code=%d stderr=%q", code, stderr)
+	}
+	if up := mustGit(t, env.workDir, "rev-parse", "--abbrev-ref", "@{upstream}"); up != "origin/feature/alex/save-and-del" {
+		t.Fatalf("expected upstream origin/feature/alex/save-and-del, got %q", up)
+	}
+
+	// 3. Switch back to main and delete unmerged feature branch + origin branch via `gkit del`.
+	mustGit(t, env.workDir, "checkout", "main")
+	// First confirm (-D force delete), second confirm (delete origin/feature/alex/save-and-del).
+	code, _, stderr = env.run("y\ny\n", "del", "feature/alex/save-and-del")
+	if code != 0 {
+		t.Fatalf("expected del to succeed, got code=%d stderr=%q", code, stderr)
+	}
+	if branches := mustGit(t, env.workDir, "branch", "--list", "feature/alex/save-and-del"); branches != "" {
+		t.Fatalf("expected local branch deleted, still found %q", branches)
+	}
+	if remote := mustGit(t, env.workDir, "ls-remote", "--heads", "origin", "feature/alex/save-and-del"); remote != "" {
+		t.Fatalf("expected remote branch deleted, still found %q", remote)
+	}
+
+	// 4. Create a merged local branch and clean it with `gkit clean`.
+	mustGit(t, env.workDir, "branch", "feature/alex/already-merged", "main")
+	code, _, stderr = env.run("y\n", "clean")
+	if code != 0 || !strings.Contains(stderr, "Deleted feature/alex/already-merged") {
+		t.Fatalf("expected clean to delete merged branch, got code=%d stderr=%q", code, stderr)
+	}
+	if branches := mustGit(t, env.workDir, "branch", "--list", "feature/alex/already-merged"); branches != "" {
+		t.Fatalf("expected merged branch cleaned, still found %q", branches)
+	}
+}

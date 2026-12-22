@@ -69,6 +69,18 @@ func (r *Runner) RunStreaming(args ...string) error {
 	return nil
 }
 
+// RunStreamingNoInput runs git with Out/Err attached but without consuming Stdin
+// so non-interactive git steps do not drain piped confirmation input.
+func (r *Runner) RunStreamingNoInput(args ...string) error {
+	cmd := r.command(args...)
+	cmd.Stdout = r.Out
+	cmd.Stderr = r.Err
+	if err := cmd.Run(); err != nil {
+		return &ExitError{Code: ExitCode(err), Err: err}
+	}
+	return nil
+}
+
 // Capture runs git and returns trimmed stdout. Stderr is captured separately and suppressed on success.
 func (r *Runner) Capture(args ...string) (string, error) {
 	cmd := r.command(args...)
@@ -139,6 +151,7 @@ type BranchInfo struct {
 	Name    string
 	Current bool
 	RelDate string
+	Track   string
 	Subject string
 }
 
@@ -146,15 +159,15 @@ func (r *Runner) LocalBranchesByDate() ([]string, error) {
 	return r.CaptureLines("for-each-ref", "--sort=-committerdate", "--format=%(refname:short)", "refs/heads")
 }
 
-// LocalBranchInfos returns local branches sorted by most recent commit with relative date and subject.
+// LocalBranchInfos returns local branches sorted by most recent commit with relative date, upstream track status, and subject.
 func (r *Runner) LocalBranchInfos() ([]BranchInfo, error) {
-	lines, err := r.CaptureLines("for-each-ref", "--sort=-committerdate", "--format=%(HEAD)%09%(refname:short)%09%(committerdate:relative)%09%(subject)", "refs/heads")
+	lines, err := r.CaptureLines("for-each-ref", "--sort=-committerdate", "--format=%(HEAD)%09%(refname:short)%09%(committerdate:relative)%09%(upstream:track)%09%(subject)", "refs/heads")
 	if err != nil {
 		return nil, err
 	}
 	infos := make([]BranchInfo, 0, len(lines))
 	for _, line := range lines {
-		parts := strings.SplitN(line, "\t", 4)
+		parts := strings.SplitN(line, "\t", 5)
 		if len(parts) < 2 || strings.TrimSpace(parts[1]) == "" {
 			continue
 		}
@@ -166,11 +179,33 @@ func (r *Runner) LocalBranchInfos() ([]BranchInfo, error) {
 			info.RelDate = strings.TrimSpace(parts[2])
 		}
 		if len(parts) >= 4 {
-			info.Subject = strings.TrimSpace(parts[3])
+			info.Track = strings.TrimSpace(parts[3])
+		}
+		if len(parts) >= 5 {
+			info.Subject = strings.TrimSpace(parts[4])
 		}
 		infos = append(infos, info)
 	}
 	return infos, nil
+}
+
+// MergedBranches returns the set of local branch names whose tip is reachable from HEAD.
+func (r *Runner) MergedBranches() (map[string]bool, error) {
+	lines, err := r.CaptureLines("branch", "--merged", "HEAD", "--format=%(refname:short)")
+	if err != nil {
+		return nil, err
+	}
+	merged := make(map[string]bool, len(lines))
+	for _, line := range lines {
+		if name := strings.TrimSpace(line); name != "" {
+			merged[name] = true
+		}
+	}
+	return merged, nil
+}
+
+func (r *Runner) ConfigUnsetLocal(key string) error {
+	return r.Quiet("config", "--local", "--unset", key)
 }
 
 func (r *Runner) LocalBranchExists(branch string) bool {

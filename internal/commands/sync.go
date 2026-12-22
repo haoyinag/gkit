@@ -159,6 +159,36 @@ func Force(ctx *Context, args []string) int {
 	return ctx.RunStep("Force push with lease", gitArgs...)
 }
 
+// Save implements `gkit save <message> [--push|-p]`: stages all changes, commits, and optionally pushes.
+func Save(ctx *Context, args []string) int {
+	pushAfter := false
+	var positional []string
+	for _, arg := range args {
+		if arg == "--push" || arg == "-p" {
+			pushAfter = true
+			continue
+		}
+		positional = append(positional, arg)
+	}
+	if len(positional) == 0 || strings.TrimSpace(positional[0]) == "" {
+		ctx.PrintUsage("save")
+		return 1
+	}
+	msg := strings.Join(positional, " ")
+
+	_ = ctx.Git.RunStreamingNoInput("status", "-sb")
+	if code := ctx.RunStepNoInput("Stage all changes", "add", "-A"); code != 0 {
+		return code
+	}
+	if code := ctx.RunStepNoInput("Commit changes", "commit", "-m", msg); code != 0 {
+		return code
+	}
+	if pushAfter {
+		return Push(ctx, nil)
+	}
+	return 0
+}
+
 // Undo implements `gkit undo`.
 func Undo(ctx *Context, _ []string) int {
 	return ctx.RunStep("Soft-reset last commit (HEAD~1)", "reset", "--soft", "HEAD~1")

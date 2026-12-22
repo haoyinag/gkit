@@ -48,6 +48,18 @@ func (c *Context) PrintUsage(cmdName string) {
 	}
 }
 
+// RunStepNoInput runs a non-interactive git command without consuming stdin.
+func (c *Context) RunStepNoInput(action string, gitArgs ...string) int {
+	c.UI.Step("%s...", action)
+	if err := c.Git.RunStreamingNoInput(gitArgs...); err != nil {
+		code := gitx.ExitCode(err)
+		c.UI.Error("%s (exit code %d).", action, code)
+		return code
+	}
+	c.UI.OK("%s.", action)
+	return 0
+}
+
 // RunStep runs a git command while printing concise step/ok/error diagnostics to stderr.
 func (c *Context) RunStep(action string, gitArgs ...string) int {
 	c.UI.Step("%s...", action)

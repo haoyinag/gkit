@@ -123,12 +123,15 @@ Core commands work directly (`gkit new`, `gkit change`, `gkit merge`, …), and 
 | `gkit new <branch> [base]` | `gNew` | Confirm and create branch, record base, handle single local ref-path conflict by archiving to `archive/<old>`, optionally push. | Reads `<branch>` and optional `[base]` only. |
 | `gkit change [branch]` | `gChange` | Switch local branch, track from `origin`, open interactive local picker when omitted, or delegate `-b` to `new`. | `-b` forwards remaining args to `new`. |
 | `gkit local <branch>` | `gLocal` | Create and switch to a local branch from `HEAD` without querying `origin`. | Reads `<branch>` only. |
+| `gkit del [branch]` | `gDel` | Delete a local branch (interactive picker if omitted, `-D` fallback) and optionally delete `origin/<branch>`. | Optional branch name; prompts before force-delete or remote deletion. |
+| `gkit clean [--force]` | `gClean` | Prune `origin` and clean merged or `[gone]` local branches after confirmation. | Protects current/`main`/`master`/`develop`; `--force` uses `-D`. |
 | `gkit merge [branch] [--rebase]` | `gMerge` | Fetch `origin/<branch>` (defaults to `gkit base`) and merge or rebase `FETCH_HEAD`. | Accepts optional branch and `--rebase`; fetch/merge flags are fixed. |
 | `gkit update [pull args...]` | `gUpdate` | Run `git fetch origin`, then `git pull`. | Extra args pass **only** to step 2 (`git pull`). |
 | `gkit status [args...]` | `gStatus` | Show working tree status (`git status`). | All args pass verbatim to `git status`. |
 | `gkit diff [args...]` | `gDiff` | Show unstaged or staged changes (`git diff`). | All args pass verbatim to `git diff`. |
 | `gkit stage <path...>` | `gStage` | Stage files for the next commit (`git add`). | Requires path/args; passes verbatim to `git add`. |
 | `gkit commit <msg>` | `gCommit` | Commit staged changes (`git commit -m <msg>`). | First non-flag arg is `-m <msg>`; leading flags pass verbatim. |
+| `gkit save <msg> [--push]` | `gSave` | Stage all changes (`git add -A`), commit, and optionally smart-push (`--push`/`-p`). | Message + optional `--push`/`-p`. |
 | `gkit stash [args...]` | `gStash` | Save or restore working tree changes (`git stash`). | All args pass verbatim to `git stash`. |
 | `gkit last [args...]` | `gLast` | Show latest commit with changed file stats (`git log -1 --stat`). | Extra args append to `git log -1 --stat`. |
 | `gkit log [author] [count]` | `gLog` | Show current branch commits by author name/email (default 10). Single number sets count. | Default author: `GKIT_LOG_AUTHOR` > `git config gkit.log.author` > `user.name` > `user.email`. |
