@@ -375,17 +375,60 @@ func TestPushPublishSendLogCopyAndCompletion(t *testing.T) {
 		t.Fatalf("expected copy to capture 'feature/alex/publish-test', got code=%d copied=%q", code, copied)
 	}
 
+	// `gkit path` prints and copies native working directory path.
+	copied = ""
+	stdout.Reset()
+	errBuf.Reset()
+	if code := cli.Run(ctx, []string{"path"}); code != 0 || copied != filepath.Clean(env.workDir) || strings.TrimSpace(stdout.String()) != filepath.Clean(env.workDir) {
+		t.Fatalf("expected path %q, got code=%d copied=%q stdout=%q", filepath.Clean(env.workDir), code, copied, stdout.String())
+	}
+
 	// `gkit complete --camel gch` -> case-insensitive unique match `gChange`.
 	code, out, _ = env.run("", "complete", "--camel", "gch")
 	if code != 0 || strings.TrimSpace(out) != "gChange" {
 		t.Fatalf("expected gChange, got code=%d out=%q", code, out)
 	}
 
-	// `gkit init` generates valid scripts for all supported shells.
+	// `gkit init` generates valid scripts (including built-in `gk` shorthand) for all supported shells.
 	for _, sh := range []string{"bash", "zsh", "powershell", "cmd", "clink"} {
 		code, out, stderr := env.run("", "init", sh, "--with-g")
-		if code != 0 || strings.TrimSpace(out) == "" {
-			t.Fatalf("init %s failed: code=%d stderr=%q", sh, code, stderr)
+		if code != 0 || strings.TrimSpace(out) == "" || !strings.Contains(out, "gk") {
+			t.Fatalf("init %s failed or missing gk shorthand: code=%d stderr=%q", sh, code, stderr)
 		}
+	}
+
+	// `gkit setup --print` previews fenced block without touching disk.
+	code, out, stderr = env.run("", "setup", "--shell", "powershell", "--with-g", "--print")
+	if code != 0 || !strings.Contains(out, "# >>> gkit initialize >>>") || !strings.Contains(out, "Out-String | Invoke-Expression") {
+		t.Fatalf("unexpected setup --print output: code=%d out=%q stderr=%q", code, out, stderr)
+	}
+}
+
+func TestNewOfflineAndNoOriginLocalRepo(t *testing.T) {
+	dir := t.TempDir()
+	mustGit(t, dir, "init", "-b", "main")
+	mustGit(t, dir, "config", "user.name", "Alex Rivera")
+	mustGit(t, dir, "config", "user.email", "alex@example.com")
+	writeTestFile(t, filepath.Join(dir, "a.txt"), "hello\n")
+	mustGit(t, dir, "add", "a.txt")
+	mustGit(t, dir, "commit", "-m", "init")
+
+	env := &testEnv{t: t, workDir: dir}
+	// Without an `origin` remote, `gkit new` should warn and succeed in local-only mode.
+	code, _, stderr := env.run("y\n", "new", "feature/alex/local-only")
+	if code != 0 || !strings.Contains(stderr, "No 'origin' remote") {
+		t.Fatalf("expected local-only fallback to succeed, got code=%d stderr=%q", code, stderr)
+	}
+	if got := mustGit(t, dir, "branch", "--show-current"); got != "feature/alex/local-only" {
+		t.Fatalf("expected feature/alex/local-only, got %q", got)
+	}
+	if got := mustGit(t, dir, "config", "--get", "branch.feature/alex/local-only.base"); got != "main" {
+		t.Fatalf("expected recorded base main, got %q", got)
+	}
+
+	// Explicit `--offline` skips origin check without warning.
+	code, _, _ = env.run("y\n", "new", "feature/alex/offline-flag", "main", "--offline")
+	if code != 0 {
+		t.Fatalf("expected --offline creation to succeed, got %d", code)
 	}
 }

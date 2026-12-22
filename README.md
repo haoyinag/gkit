@@ -7,7 +7,7 @@ A fast, zero-dependency, cross-platform Git workflow CLI written in Go.
 ## Why `gkit`?
 
 - **One binary, all platforms**: Works natively in Windows CMD, PowerShell, Git Bash, macOS/Linux Bash, and Zsh.
-- **No command-name collision by default**: Uses `gkit` as the primary executable (avoiding collisions with `alias g='git'`, `voidint/g`, or `Equationzhao/g`), while letting you opt into `g` and camelCase wrappers (`gNew`, `gMerge`, `gLog`, …) via `gkit init`.
+- **No command-name collision by default**: Uses `gkit` as the primary executable and provides a built-in zero-collision 2-letter shorthand `gk` (avoiding collisions with PowerShell's `gi`, `alias g='git'`, `voidint/g`, or `Equationzhao/g`), while also letting you opt into `g` and camelCase wrappers (`gNew`, `gMerge`, `gLog`, …) via `gkit init`.
 - **Branch base tracking (`branch.<name>.base`)**: Records the base branch on creation and falls back to `HEAD` reflog when missing, so `gkit merge` knows what to sync from.
 - **Script-friendly output**: Machine-readable output (like `gkit base`) writes cleanly to `stdout`; progress and errors go to `stderr`; redirected output and `NO_COLOR` automatically use plain text.
 - **Zero-lag completion**: Native shell completions and inline numbered menus—no `fzf` startup delay, fullscreen flicker, or terminal DSR stalls on Windows Git Bash.
@@ -16,10 +16,25 @@ A fast, zero-dependency, cross-platform Git workflow CLI written in Go.
 
 ## Installation
 
+### One-Line Install (Recommended, after first GitHub Release)
+
+**Windows (PowerShell):**
+
+```powershell
+irm https://raw.githubusercontent.com/haoyinag/gkit/master/scripts/install.ps1 | iex
+```
+
+**macOS / Linux:**
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/haoyinag/gkit/master/scripts/install.sh | sh
+```
+
 ### From Source (Go 1.22+)
 
 ```bash
 go install github.com/haoyinag/gkit/cmd/gkit@latest
+gkit setup --with-g
 ```
 
 ### Prebuilt Binaries
@@ -41,6 +56,8 @@ After installing `gkit`, run a single command to configure your shell profile au
 
 ```bash
 gkit setup --with-g
+# Preview without writing to disk:
+gkit setup --with-g --print
 ```
 
 Then restart your terminal. `gkit setup` detects Bash, Zsh, or PowerShell automatically and writes a fenced init block to `~/.bashrc`, `~/.zshrc`, or `$PROFILE`.
@@ -49,8 +66,8 @@ Then restart your terminal. `gkit setup` detects Bash, Zsh, or PowerShell automa
 
 `gkit init <shell>` generates completions and optional `gXxxx` camelCase wrappers from the same command registry.
 
-- CamelCase wrappers (`gNew`, `gMerge`, `gLog`, …) are enabled by default; pass `--no-camel` to disable them.
-- Short `g` alias is opt-in via `--with-g` so it never silently shadows an existing `g` command.
+- Built-in 2-letter shorthand `gk` and camelCase wrappers (`gNew`, `gMerge`, `gLog`, …) are enabled by default; pass `--no-camel` to disable camelCase wrappers.
+- Short 1-letter `g` alias is opt-in via `--with-g` so it never silently shadows an existing `g` command.
 
 ### Bash / Windows Git Bash (`~/.bashrc`)
 
@@ -114,6 +131,7 @@ Core commands work directly (`gkit new`, `gkit change`, `gkit merge`, …), and 
 | `gkit graph [count]` | `gGraph` | Compact commit graph across all refs (default 10). | First arg sets max count. |
 | `gkit undo` | `gUndo` | Soft-reset last commit (`git reset --soft HEAD~1`). | None. |
 | `gkit copy` | `gCopy` | Copy current branch name to system clipboard (no trailing newline). | None. |
+| `gkit path` | `gPath` | Print and copy current working directory path to system clipboard (no trailing newline). | None (`stdout` is the native OS path). |
 | `gkit list` | `gList` | Print all commands, aliases, argument routing, and examples. | None. |
 | `gkit menu` | `gMenu` | Open interactive command menu (great for CMD). | None. |
 
@@ -151,6 +169,11 @@ If you are migrating from personal `gNew` / `gMerge` / `gLog` Bash functions:
    ```bash
    git config --global gkit.log.author "Alex Rivera"
    ```
+
+## Architecture, Workflows & Acceptance
+
+- [docs/WORKFLOW.md](./docs/WORKFLOW.md): Mermaid flowcharts for system architecture, shell setup, `gkit new` conflict archiving/rollback, `gkit merge`/`gkit push`, and optimization status.
+- [docs/ACCEPTANCE.md](./docs/ACCEPTANCE.md): Multi-shell real-device acceptance checklist and completion latency log.
 
 ## License
 

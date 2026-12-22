@@ -6,17 +6,27 @@ import (
 	"github.com/haoyinag/gkit/internal/gitx"
 )
 
-// New implements `gkit new <new-branch> [base]`.
+// New implements `gkit new <new-branch> [base] [--offline]`.
 func New(ctx *Context, args []string) int {
-	if len(args) == 0 || strings.TrimSpace(args[0]) == "" {
-		ctx.UI.Info("Usage: gkit new <new-branch> [base]")
+	offline := false
+	var positional []string
+	for _, arg := range args {
+		if arg == "--offline" {
+			offline = true
+			continue
+		}
+		positional = append(positional, arg)
+	}
+
+	if len(positional) == 0 || strings.TrimSpace(positional[0]) == "" {
+		ctx.UI.Info("Usage: gkit new <new-branch> [base] [--offline]")
 		return 1
 	}
 
-	branch := args[0]
+	branch := positional[0]
 	base := ""
-	if len(args) >= 2 {
-		base = args[1]
+	if len(positional) >= 2 {
+		base = positional[1]
 	} else {
 		cur, err := ctx.Git.CurrentBranch()
 		if err != nil || cur == "" {
@@ -63,14 +73,22 @@ func New(ctx *Context, args []string) int {
 		return 1
 	}
 
-	existsRemote, status, err := ctx.Git.RemoteBranchExists(branch)
-	if existsRemote {
-		ctx.UI.Error("Remote branch origin/%s already exists.", branch)
-		return 1
+	localOnly := offline
+	if !localOnly && !ctx.Git.HasRemote("origin") {
+		ctx.UI.Warn("No 'origin' remote is configured in this repository. Tip: use `gkit local %s` or `--offline` for local-only repos.", branch)
+		localOnly = true
 	}
-	if err != nil && status != 2 {
-		ctx.UI.Error("Failed to query origin for %s (exit code %d).", branch, status)
-		return status
+
+	if !localOnly {
+		existsRemote, status, err := ctx.Git.RemoteBranchExists(branch)
+		if existsRemote {
+			ctx.UI.Error("Remote branch origin/%s already exists.", branch)
+			return 1
+		}
+		if err != nil && status != 2 {
+			ctx.UI.Error("Failed to query origin for %s (exit code %d).", branch, status)
+			return status
+		}
 	}
 
 	ctx.UI.Info("Create branch %s -> %s", base, branch)
@@ -129,6 +147,11 @@ func New(ctx *Context, args []string) int {
 		return gitx.ExitCode(err)
 	}
 	ctx.UI.OK("Created and switched to %s (base: %s).", branch, base)
+
+	if localOnly {
+		ctx.UI.Info("Skipped remote push (local-only mode).")
+		return 0
+	}
 
 	pushOK, err := ctx.UI.Confirm("Push to origin and set upstream? (y/N): ")
 	if err != nil {

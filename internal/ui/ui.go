@@ -83,6 +83,12 @@ func (p *Printer) Confirm(prompt string) (bool, error) {
 	return answer == "y" || answer == "yes", nil
 }
 
+// WaitForEnter pauses until the user presses Enter (used for standalone Windows double-click launches).
+func (p *Printer) WaitForEnter() {
+	fmt.Fprint(p.Err, "\nPress Enter to exit...")
+	_, _ = p.getReader().ReadString('\n')
+}
+
 // SelectItem presents an inline numbered menu with optional substring filtering.
 // Returns ("", false, nil) when cancelled (empty input or EOF).
 func (p *Printer) SelectItem(title string, items []string) (string, bool, error) {

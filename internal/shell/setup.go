@@ -94,6 +94,69 @@ func InitLine(shellName string, opts InitOptions) (string, error) {
 	}
 }
 
+// FormatProfileBlock returns the fenced initialization block written to shell profiles.
+func FormatProfileBlock(initLine string) string {
+	return blockStart + "\n" + initLine + "\n" + blockEnd + "\n"
+}
+
+// UpsertProfileForShell writes the fenced init block, delegating Windows PowerShell
+// profile writes to the host powershell process to avoid DLP encryption of unsigned binaries.
+func UpsertProfileForShell(shellName, profilePath, initLine string) (bool, error) {
+	if runtime.GOOS == "windows" {
+		switch strings.ToLower(shellName) {
+		case "powershell", "pwsh", "ps":
+			return upsertPowerShellViaHost(profilePath, initLine)
+		}
+	}
+	return UpsertProfileBlock(profilePath, initLine)
+}
+
+func upsertPowerShellViaHost(profilePath, initLine string) (bool, error) {
+	script := `
+$ErrorActionPreference = 'Stop'
+$p = $env:GKIT_SETUP_PROFILE
+$line = $env:GKIT_SETUP_LINE
+$startMarker = '# >>> gkit initialize >>>'
+$endMarker = '# <<< gkit initialize <<<'
+$dir = Split-Path -Parent $p
+if ($dir -and -not (Test-Path $dir)) { New-Item -ItemType Directory -Force -Path $dir | Out-Null }
+$existing = ''
+if (Test-Path $p) {
+    $existing = [System.IO.File]::ReadAllText($p, [System.Text.Encoding]::UTF8).TrimStart([char]0xFEFF)
+}
+$block = "$startMarker` + "`r`n" + `$line` + "`r`n" + `$endMarker` + "`r`n" + `"
+$sIdx = $existing.IndexOf($startMarker)
+$eIdx = $existing.IndexOf($endMarker)
+if ($sIdx -ge 0 -and $eIdx -gt $sIdx) {
+    $after = $eIdx + $endMarker.Length
+    if ($after -lt $existing.Length -and $existing[$after] -eq "` + "`r" + `") { $after++ }
+    if ($after -lt $existing.Length -and $existing[$after] -eq "` + "`n" + `") { $after++ }
+    $next = $existing.Substring(0, $sIdx) + $block + $existing.Substring($after)
+} else {
+    $prefix = $existing
+    if ($prefix -ne '' -and -not $prefix.EndsWith("` + "`n" + `")) { $prefix += "` + "`r`n" + `" }
+    if ($prefix -ne '') { $prefix += "` + "`r`n" + `" }
+    $next = $prefix + $block
+}
+if ($next -eq $existing) {
+    Write-Output 'UNCHANGED'
+    exit 0
+}
+[System.IO.File]::WriteAllText($p, $next, (New-Object System.Text.UTF8Encoding $true))
+Write-Output 'UPDATED'
+`
+	cmd := exec.Command("powershell", "-NoProfile", "-Command", script)
+	cmd.Env = append(os.Environ(),
+		"GKIT_SETUP_PROFILE="+profilePath,
+		"GKIT_SETUP_LINE="+initLine,
+	)
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		return false, fmt.Errorf("powershell profile update failed: %w (%s)", err, strings.TrimSpace(string(out)))
+	}
+	return strings.Contains(string(out), "UPDATED"), nil
+}
+
 // UpsertProfileBlock idempotently writes or replaces the fenced gkit init block in profilePath.
 func UpsertProfileBlock(profilePath, initLine string) (updated bool, err error) {
 	if err := os.MkdirAll(filepath.Dir(profilePath), 0o755); err != nil {
@@ -102,12 +165,12 @@ func UpsertProfileBlock(profilePath, initLine string) (updated bool, err error) 
 
 	var existing string
 	if raw, readErr := os.ReadFile(profilePath); readErr == nil {
-		existing = string(raw)
+		existing = strings.TrimPrefix(string(raw), "\xef\xbb\xbf")
 	} else if !os.IsNotExist(readErr) {
 		return false, readErr
 	}
 
-	block := blockStart + "\n" + initLine + "\n" + blockEnd + "\n"
+	block := FormatProfileBlock(initLine)
 
 	startIdx := strings.Index(existing, blockStart)
 	endIdx := strings.Index(existing, blockEnd)

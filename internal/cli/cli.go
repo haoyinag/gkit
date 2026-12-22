@@ -7,6 +7,7 @@ import (
 	"github.com/haoyinag/gkit/internal/commands"
 	"github.com/haoyinag/gkit/internal/registry"
 	"github.com/haoyinag/gkit/internal/shell"
+	"github.com/haoyinag/gkit/internal/ui"
 )
 
 // Version is overridden at build time via -ldflags "-X github.com/haoyinag/gkit/internal/cli.Version=..."
@@ -15,6 +16,11 @@ var Version = "0.1.0-dev"
 // Run executes gkit with the given arguments and returns the process exit code.
 func Run(ctx *commands.Context, args []string) int {
 	if len(args) == 0 {
+		if ui.IsStandaloneConsole() {
+			code := runMenu(ctx)
+			ctx.UI.WaitForEnter()
+			return code
+		}
 		return commands.List(ctx, nil)
 	}
 
@@ -53,6 +59,8 @@ func Run(ctx *commands.Context, args []string) int {
 		return commands.Local(ctx, rest)
 	case "copy":
 		return commands.Copy(ctx, rest)
+	case "path":
+		return commands.Path(ctx, rest)
 	case "merge":
 		return commands.Merge(ctx, rest)
 	case "update":
@@ -122,6 +130,7 @@ func printCommandHelp(ctx *commands.Context, spec registry.CommandSpec) {
 
 func runSetup(ctx *commands.Context, args []string) int {
 	shellName := ""
+	printOnly := false
 	opts := shell.InitOptions{
 		WithG:     false,
 		WithCamel: true,
@@ -135,6 +144,8 @@ func runSetup(ctx *commands.Context, args []string) int {
 			opts.WithCamel = false
 		case "--with-camel":
 			opts.WithCamel = true
+		case "--print":
+			printOnly = true
 		case "--shell":
 			if i+1 >= len(args) {
 				ctx.UI.Error("Missing value for --shell.")
@@ -168,7 +179,12 @@ func runSetup(ctx *commands.Context, args []string) int {
 		ctx.UI.Error("%s.", err.Error())
 		return 1
 	}
-	updated, err := shell.UpsertProfileBlock(profilePath, initLine)
+	if printOnly {
+		ctx.UI.Info("Target profile (%s): %s", shellName, profilePath)
+		fmt.Fprint(ctx.UI.Out, shell.FormatProfileBlock(initLine))
+		return 0
+	}
+	updated, err := shell.UpsertProfileForShell(shellName, profilePath, initLine)
 	if err != nil {
 		ctx.UI.Error("Failed to update %s: %v", profilePath, err)
 		return 1
@@ -287,7 +303,7 @@ func runMenu(ctx *commands.Context) int {
 		if label == selected {
 			chosen := specs[i]
 			switch chosen.Name {
-			case "current", "base", "copy", "list", "update", "send", "push", "publish", "force", "undo", "log", "graph", "change", "version":
+			case "current", "base", "copy", "path", "list", "update", "send", "push", "publish", "force", "undo", "log", "graph", "change", "version":
 				return Run(ctx, []string{chosen.Name})
 			default:
 				printCommandHelp(ctx, chosen)

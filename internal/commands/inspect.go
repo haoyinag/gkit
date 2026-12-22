@@ -3,6 +3,7 @@ package commands
 import (
 	"fmt"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 
@@ -122,6 +123,27 @@ func Copy(ctx *Context, _ []string) int {
 		return 1
 	}
 	ctx.UI.OK("Copied %s to clipboard.", branch)
+	return 0
+}
+
+// Path implements `gkit path`: prints the native current directory path to stdout and copies it to clipboard.
+func Path(ctx *Context, _ []string) int {
+	wd := ctx.Git.Dir
+	if wd == "" {
+		var err error
+		wd, err = os.Getwd()
+		if err != nil {
+			ctx.UI.Error("Cannot determine current directory: %v", err)
+			return 1
+		}
+	}
+	wd = filepath.Clean(wd)
+	fmt.Fprintln(ctx.UI.Out, wd)
+	if err := ctx.CopyClipboard(wd); err != nil {
+		ctx.UI.Error("Failed to copy path to clipboard: %v", err)
+		return 1
+	}
+	ctx.UI.OK("Copied path to clipboard: %s", wd)
 	return 0
 }
 

@@ -142,6 +142,11 @@ func (r *Runner) LocalBranchExists(branch string) bool {
 	return r.Quiet("show-ref", "--verify", "--quiet", "refs/heads/"+branch) == nil
 }
 
+// HasRemote reports whether the named Git remote is configured in this repository.
+func (r *Runner) HasRemote(name string) bool {
+	return r.Quiet("remote", "get-url", name) == nil
+}
+
 // RemoteBranchExists checks origin for refs/heads/<branch>.
 // Returns (true, 0, nil) if present, (false, 2, nil) if absent, or (false, code, err) on query failure.
 func (r *Runner) RemoteBranchExists(branch string) (bool, int, error) {
