@@ -159,6 +159,8 @@ Core commands work directly (`gkit new`, `gkit change`, `gkit merge`, …), and 
 | `gkit path` | `gPath` | Print and copy current working directory path to system clipboard (no trailing newline). | None (`stdout` is the native OS path). |
 | `gkit list` | `gList` | Print all commands, aliases, argument routing, and examples. | None. |
 | `gkit menu` | `gMenu` | Open interactive command menu (great for CMD). | None. |
+| `gkit cmd <subcmd>` | `gCmd` | Manage user-defined custom commands (`list`, `path`, `init`, `add`, `remove`). | Writes to user `commands.json` (`GKIT_CONFIG_DIR` override). |
+| `gkit doctor` | `gDoctor` | Check custom command conflicts, `PATH` plugins, and shell cache freshness. | Exits non-zero if config errors exist. |
 
 ---
 
@@ -194,6 +196,26 @@ If you are migrating from personal `gNew` / `gMerge` / `gLog` Bash functions:
    ```bash
    git config --global gkit.log.author "Alex Rivera"
    ```
+
+## Custom Commands, Overrides & Plugins (`v0.2.0`)
+
+Extend `gkit` without modifying Go source using user-level `commands.json` (`gkit cmd path`) or external `gkit-<name>` executables on `PATH`:
+
+```bash
+# Create a starter commands.json and add a custom command
+gkit cmd init
+gkit cmd add sync --summary "Pull and merge base" -- gkit update
+
+# Override a built-in command explicitly (and bypass anytime with --builtin)
+gkit cmd add status --override --summary "Short status" -- gkit --builtin status -sb
+gkit --builtin status
+
+# Inspect conflicts, discovered PATH plugins, and cache freshness
+gkit doctor
+gkit setup --with-g
+```
+
+- **Safety & precedence**: Protected meta-commands (`setup`, `init`, `complete`, `help`, `version`, `list`, `menu`, `cmd`, `doctor`) cannot be overridden; built-in overrides require explicit `"override": true`; auto-derived camelCase aliases colliding with common OS/shell tools (`grep`, `git`, `go`, etc.) are automatically skipped; recursive loops are stopped via `GKIT_CALL_STACK`.
 
 ## Language / 双语支持 (`zh` / `en`)
 

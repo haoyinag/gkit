@@ -240,16 +240,31 @@ func List(ctx *Context, _ []string) int {
 	exLbl := i18n.T("Example:", "示例：")
 
 	for _, cat := range registry.Categories() {
-		fmt.Fprintf(ctx.UI.Out, "\n%s%s%s\n", heading, registry.CategoryLabel(cat), reset)
+		var catSpecs []registry.CommandSpec
 		for _, spec := range registry.Commands {
-			if spec.Category != cat {
-				continue
+			if spec.Category == cat {
+				catSpecs = append(catSpecs, spec)
 			}
+		}
+		if len(catSpecs) == 0 {
+			continue
+		}
+		fmt.Fprintf(ctx.UI.Out, "\n%s%s%s\n", heading, registry.CategoryLabel(cat), reset)
+		for _, spec := range catSpecs {
 			aliasPart := ""
 			if spec.CamelAlias != "" {
 				aliasPart = fmt.Sprintf(" (%s)", spec.CamelAlias)
 			}
-			fmt.Fprintf(ctx.UI.Out, "  %s%-28s%s %s\n", cmdColor, spec.Name+aliasPart, reset, spec.LocalizedSummary())
+			sourceBadge := ""
+			switch spec.Source {
+			case registry.SourceCustom:
+				sourceBadge = " [custom]"
+			case registry.SourceOverride:
+				sourceBadge = " [override]"
+			case registry.SourcePlugin:
+				sourceBadge = " [plugin]"
+			}
+			fmt.Fprintf(ctx.UI.Out, "  %s%-28s%s %s%s\n", cmdColor, spec.Name+aliasPart, reset, spec.LocalizedSummary(), sourceBadge)
 			fmt.Fprintf(ctx.UI.Out, "    %s%s%s %s\n", dim, usageLbl, reset, spec.Usage)
 			fmt.Fprintf(ctx.UI.Out, "    %s%s%s %s\n", dim, argsLbl, reset, spec.LocalizedArgRouting())
 			fmt.Fprintf(ctx.UI.Out, "    %s%s%s %s\n", dim, exLbl, reset, spec.Example)

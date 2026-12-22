@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/haoyinag/gkit/internal/commands"
+	"github.com/haoyinag/gkit/internal/custom"
 	"github.com/haoyinag/gkit/internal/i18n"
 	"github.com/haoyinag/gkit/internal/registry"
 	"github.com/haoyinag/gkit/internal/shell"
@@ -16,6 +17,19 @@ var Version = "0.1.0-dev"
 
 // Run executes gkit with the given arguments and returns the process exit code.
 func Run(ctx *commands.Context, args []string) int {
+	forceBuiltin := false
+	if len(args) > 0 && args[0] == "--builtin" {
+		forceBuiltin = true
+		args = args[1:]
+	}
+
+	customState := custom.LoadAll()
+	if forceBuiltin {
+		registry.ResetCustom()
+	} else {
+		registry.ApplyCustom(customState.Specs)
+	}
+
 	if len(args) == 0 {
 		if ui.IsStandaloneConsole() {
 			code := runMenu(ctx)
@@ -36,15 +50,48 @@ func Run(ctx *commands.Context, args []string) int {
 		return 0
 	}
 
-	spec, ok := registry.Find(sub)
+	// Surface custom config errors to stderr (never stdout) except on machine-output or dedicated diagnostic commands.
+	subLower := strings.ToLower(sub)
+	if !forceBuiltin && customState.HasErrors() && subLower != "doctor" && subLower != "cmd" && subLower != "complete" && subLower != "current" && subLower != "base" && subLower != "path" {
+		for _, d := range customState.Diagnostics {
+			if d.Severity == custom.SeverityError {
+				ctx.UI.Warn("%s", d.Message)
+			}
+		}
+	}
+
+	var (
+		spec registry.CommandSpec
+		ok   bool
+	)
+	if forceBuiltin {
+		spec, ok = registry.FindBuiltin(sub)
+	} else {
+		spec, ok = registry.Find(sub)
+	}
 	if !ok {
 		ctx.UI.Error("%s", i18n.Tf("Unknown command %q. Run `gkit list` to see available commands.", "未知命令 %q，请运行 `gkit list` 查看可用命令。", sub))
 		return 2
 	}
 
-	if hasHelpFlag(rest) && spec.Name != "send" && spec.Name != "push" && spec.Name != "publish" && spec.Name != "force" && spec.Name != "update" && spec.Name != "pick" {
+	if hasHelpFlag(rest) && spec.Source == registry.SourceBuiltin && spec.Name != "send" && spec.Name != "push" && spec.Name != "publish" && spec.Name != "force" && spec.Name != "update" && spec.Name != "pick" {
 		printCommandHelp(ctx, spec)
 		return 0
+	}
+
+	if !forceBuiltin {
+		switch spec.Source {
+		case registry.SourceCustom, registry.SourceOverride:
+			if resolved, exists := customState.Commands[strings.ToLower(spec.Name)]; exists {
+				return custom.RunCustom(ctx, resolved, rest, func(innerArgs []string) int {
+					return Run(ctx, innerArgs)
+				})
+			}
+		case registry.SourcePlugin:
+			if plugin, exists := customState.Plugins[strings.ToLower(spec.Name)]; exists {
+				return custom.RunPlugin(ctx, plugin, rest)
+			}
+		}
 	}
 
 	switch spec.Name {
@@ -112,6 +159,10 @@ func Run(ctx *commands.Context, args []string) int {
 		return runInit(ctx, rest)
 	case "complete":
 		return runComplete(ctx, rest)
+	case "cmd":
+		return runCmd(ctx, customState, rest)
+	case "doctor":
+		return runDoctor(ctx, customState)
 	default:
 		ctx.UI.Error("Command %q is not wired.", spec.Name)
 		return 1

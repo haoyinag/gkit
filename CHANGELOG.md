@@ -5,11 +5,20 @@ All notable changes to `gkit` will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.2.0] - 2026-12-22
 
 ### Added
-- Static GitHub Pages landing site (`docs/index.html`) with bilingual (`zh`/`en`) toggle, interactive terminal demos, copyable install commands, and automated deployment workflow (`.github/workflows/pages.yml`).
-- Open-source ecosystem files: `CHANGELOG.md`, `SECURITY.md`, `AGENTS.md`, `docs/ROADMAP.md`, GitHub issue templates, and Windows Scoop manifest (`packaging/scoop/gkit.json`).
+- **User-defined custom commands & explicit overrides (Phase 1)**:
+  - Zero-dependency user-level `commands.json` (`%APPDATA%\gkit\commands.json` on Windows, `~/.config/gkit/commands.json` on macOS/Linux, overridable via `GKIT_CONFIG_DIR`) supporting `exec`, sequential `steps`, `shell`, optional `confirm`, and UTF-8 BOM stripping.
+  - Explicit `"override": true` guard for replacing built-in workflow commands, paired with `gkit --builtin <cmd>` escape hatch.
+  - Hard-reserved meta-command protection (`setup`, `init`, `complete`, `help`, `version`, `list`, `menu`, `cmd`, `doctor`), case-insensitive alias deduplication, OS/shell command collision blacklist (e.g. `grep`/`git`/`go`), recursion loop guard (`GKIT_CALL_STACK`), and graceful degradation on corrupt configs.
+- **External `PATH` plugins & management tooling (Phase 2)**:
+  - Automatic discovery of executable `gkit-<name>` plugins on `PATH` / `GKIT_PLUGIN_DIR` with lowest precedence so plugins never hijack built-in or user-configured commands.
+  - New `gkit cmd` (`gCmd`) subcommand (`list`, `path`, `init`, `add`, `remove`) and `gkit doctor` (`gDoctor`) diagnostics (config conflicts, plugin visibility, and shell cache freshness).
+  - Full integration into `gkit list` (`[custom]`/`[override]`/`[plugin]` badges) and all Shell init scripts with newline/quote sanitization.
+- **Open-source ecosystem**:
+  - Static bilingual GitHub Pages landing site (`docs/index.html`) + `.github/workflows/pages.yml`.
+  - `CHANGELOG.md`, `SECURITY.md`, `AGENTS.md`, `docs/ROADMAP.md`, GitHub issue templates, and Windows Scoop manifest (`packaging/scoop/gkit.json`).
 
 ## [0.1.2] - 2026-12-22
 

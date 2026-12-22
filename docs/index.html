@@ -197,7 +197,7 @@
       <a class="logo" href="#">
         <span class="dot"></span>
         <span>gkit</span>
-        <span class="badge-ver">v0.1.2</span>
+        <span class="badge-ver">v0.2.0</span>
       </a>
       <nav>
         <a href="#install" data-i18n="nav_install">快速安装</a>
@@ -321,7 +321,7 @@ gkit setup --with-g</pre>
     </section>
 
     <section id="commands">
-      <h2 data-i18n="cmd_title">高频命令速查（共 32 个子命令）</h2>
+      <h2 data-i18n="cmd_title">高频命令速查（共 34 个内置子命令 + 可扩展）</h2>
       <p class="section-desc" data-i18n="cmd_desc">所有子命令同时支持 <code>gkit &lt;cmd&gt;</code>、<code>gk &lt;cmd&gt;</code>、<code>g &lt;cmd&gt;</code>（启用 <code>--with-g</code>）及 <code>gXxxx</code> 小驼峰写法。</p>
       <div class="table-wrap">
         <table>
@@ -346,7 +346,7 @@ gkit setup --with-g</pre>
             <tr><td><span class="cat-tag" data-i18n="cat_sync">同步</span></td><td><code>push</code> / <code>publish</code> / <code>send</code> / <code>force</code></td><td><code>gPush</code> / <code>gPublish</code> / <code>gSend</code> / <code>gForce</code></td><td data-i18n="c_push">智能上游推送、强制建上游、快捷推送、带确认的 <code>--force-with-lease</code></td></tr>
             <tr><td><span class="cat-tag" data-i18n="cat_inspect">检查</span></td><td><code>status</code> / <code>branch</code> / <code>diff</code> / <code>stage</code> / <code>commit</code> / <code>stash</code></td><td><code>gStatus</code> … <code>gStash</code></td><td data-i18n="c_daily">日常高频 Git 操作统一入口，保持一致的参数透传与中文提示</td></tr>
             <tr><td><span class="cat-tag" data-i18n="cat_inspect">检查</span></td><td><code>log</code> / <code>graph</code> / <code>last</code> / <code>undo</code> / <code>path</code></td><td><code>gLog</code> … <code>gPath</code></td><td data-i18n="c_hist">按作者查提交、图形日志、最近一次提交、撤销暂存/提交、输出并复制原生路径</td></tr>
-            <tr><td><span class="cat-tag" data-i18n="cat_shell">集成</span></td><td><code>setup</code> / <code>init</code> / <code>list</code> / <code>menu</code> / <code>version</code></td><td><code>gList</code> / <code>gMenu</code></td><td data-i18n="c_shell">一键写入 Shell 静态配置、生成补全脚本、彩色命令目录、交互菜单</td></tr>
+            <tr><td><span class="cat-tag" data-i18n="cat_shell">集成</span></td><td><code>setup</code> / <code>init</code> / <code>list</code> / <code>menu</code> / <code>cmd</code> / <code>doctor</code></td><td><code>gList</code> / <code>gMenu</code> / <code>gCmd</code> / <code>gDoctor</code></td><td data-i18n="c_shell">一键写入 Shell 静态配置、自定义命令与 PATH 插件管理、冲突与缓存体检</td></tr>
           </tbody>
         </table>
       </div>
@@ -445,7 +445,7 @@ gkit setup --with-g</pre>
           f5_d: "<code>gkit current</code> / <code>base</code> / <code>path</code> 仅向 <code>stdout</code> 输出纯净结果，提示与报错全走 <code>stderr</code>；重定向或 <code>NO_COLOR</code> 自动退化为纯文本；破坏性操作（如 <code>force</code>/<code>clean</code>）带确认保护。",
           f6_t: "原生中英双语（zh / en）",
           f6_d: "自动跟随系统或 Shell 语言环境（中文系统默认中文），随时通过 <code>GKIT_LANG=en</code> 或 <code>GKIT_LANG=zh</code> 覆盖，全命令帮助、提示与补全描述均由单一注册表驱动。",
-          cmd_title: "高频命令速查（共 32 个子命令）",
+          cmd_title: "高频命令速查（共 34 个内置子命令 + 可扩展）",
           cmd_desc: "所有子命令同时支持 <code>gkit &lt;cmd&gt;</code>、<code>gk &lt;cmd&gt;</code>、<code>g &lt;cmd&gt;</code>（启用 <code>--with-g</code>）及 <code>gXxxx</code> 小驼峰写法。",
           th_cat: "分组", th_cmd: "子命令", th_alias: "小驼峰", th_desc: "作用说明",
           cat_branch: "分支", cat_sync: "同步", cat_inspect: "检查", cat_shell: "集成",
@@ -461,7 +461,7 @@ gkit setup --with-g</pre>
           c_push: "智能上游推送、强制建上游、快捷推送、带确认的 <code>--force-with-lease</code>",
           c_daily: "日常高频 Git 操作统一入口，保持一致的参数透传与中文提示",
           c_hist: "按作者查提交、图形日志、最近一次提交、撤销暂存/提交、输出并复制原生路径",
-          c_shell: "一键写入 Shell 静态配置、生成补全脚本、彩色命令目录、交互菜单",
+          c_shell: "一键写入 Shell 静态配置、自定义命令与 PATH 插件管理、冲突与缓存体检",
           shells_title: "跨平台与多 Shell 兼容矩阵",
           th_env: "平台 / Shell", th_setup: "初始化命令", th_comp: "补全与交互特性",
           s_ps: "原生 <code>Register-ArgumentCompleter</code> + 可选 Tab 方向键 <code>MenuComplete</code> + VT 彩色自动开启 + 企业 DLP 安全写入",
@@ -506,7 +506,7 @@ gkit setup --with-g</pre>
           f5_d: "<code>gkit current</code> / <code>base</code> / <code>path</code> write strictly to <code>stdout</code>; diagnostics go to <code>stderr</code>; <code>NO_COLOR</code> & pipes degrade cleanly; destructive ops require confirmation.",
           f6_t: "Built-in Bilingual UI (zh / en)",
           f6_d: "Auto-detects OS/shell locale and can be overridden anytime with <code>GKIT_LANG=en</code> or <code>GKIT_LANG=zh</code>. Driven by a single command registry.",
-          cmd_title: "Command Reference (32 Subcommands)",
+          cmd_title: "Command Reference (34 Built-in Subcommands + Extensible)",
           cmd_desc: "Every subcommand works via <code>gkit &lt;cmd&gt;</code>, <code>gk &lt;cmd&gt;</code>, <code>g &lt;cmd&gt;</code> (with <code>--with-g</code>), and camelCase <code>gXxxx</code>.",
           th_cat: "Group", th_cmd: "Subcommand", th_alias: "CamelCase", th_desc: "Description",
           cat_branch: "Branch", cat_sync: "Sync", cat_inspect: "Inspect", cat_shell: "Shell",
@@ -522,7 +522,7 @@ gkit setup --with-g</pre>
           c_push: "Smart upstream push, forced upstream publish, quick send, and confirmed <code>--force-with-lease</code>",
           c_daily: "Unified wrappers for daily Git operations with consistent flag passthrough and localized hints",
           c_hist: "Author-filtered log, graph log, latest commit, undo stage/commit, and copy native path",
-          c_shell: "Idempotent shell setup, completion generator, colored command catalog, and interactive menu",
+          c_shell: "Idempotent shell setup, custom commands & PATH plugin management, and doctor diagnostics",
           shells_title: "Cross-Platform & Shell Matrix",
           th_env: "Platform / Shell", th_setup: "Setup Command", th_comp: "Completion & UX Highlights",
           s_ps: "Native <code>Register-ArgumentCompleter</code>, opt-in Tab <code>MenuComplete</code>, auto Windows VT colors, and DLP-safe profile writes",

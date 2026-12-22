@@ -14,6 +14,17 @@ const (
 	CategorySync    Category = "Sync & Merge"
 	CategoryHistory Category = "History & Utility"
 	CategoryShell   Category = "Shell & Meta"
+	CategoryCustom  Category = "Custom & Plugins"
+)
+
+// CommandSource indicates where a command definition originates.
+type CommandSource string
+
+const (
+	SourceBuiltin  CommandSource = "builtin"
+	SourceCustom   CommandSource = "custom"
+	SourceOverride CommandSource = "override"
+	SourcePlugin   CommandSource = "plugin"
 )
 
 // CategoryLabel returns the localized display title for a command category.
@@ -27,6 +38,8 @@ func CategoryLabel(cat Category) string {
 		return i18n.T("History & Utility", "历史与工具")
 	case CategoryShell:
 		return i18n.T("Shell & Meta", "Shell 集成与元命令")
+	case CategoryCustom:
+		return i18n.T("Custom & Plugins", "自定义与插件")
 	default:
 		return string(cat)
 	}
@@ -44,6 +57,7 @@ type CommandSpec struct {
 	ArgRoutingZH     string
 	Example          string
 	CompleteBranches bool
+	Source           CommandSource
 }
 
 // LocalizedSummary returns the Chinese or English summary based on active locale.
@@ -421,6 +435,28 @@ var Commands = []CommandSpec{
 		Example:      "gkit complete --camel gbr",
 	},
 	{
+		Name:         "cmd",
+		CamelAlias:   "gCmd",
+		Category:     CategoryShell,
+		Usage:        "gkit cmd <list|path|init|add|remove> [args...]",
+		Summary:      "Manage user-defined custom commands in commands.json",
+		SummaryZH:    "管理 commands.json 中的用户自定义命令",
+		ArgRouting:   "Subcommands: list, path, init, add <name> [--override] [--alias X] [--summary S] [--shell] -- <cmd...>, remove <name>.",
+		ArgRoutingZH: "子命令：list、path、init、add <名> [--override] [--alias 别名] [--summary 说明] [--shell] -- <命令...>、remove <名>。",
+		Example:      "gkit cmd add sync -- gkit update",
+	},
+	{
+		Name:         "doctor",
+		CamelAlias:   "gDoctor",
+		Category:     CategoryShell,
+		Usage:        "gkit doctor",
+		Summary:      "Check custom command conflicts, discovered plugins, and shell cache freshness",
+		SummaryZH:    "体检自定义命令冲突、PATH 插件与 Shell 静态缓存状态",
+		ArgRouting:   "No arguments; exits non-zero if configuration errors are found.",
+		ArgRoutingZH: "无参数；若存在配置错误则返回非零退出码。",
+		Example:      "gkit doctor",
+	},
+	{
 		Name:         "version",
 		CamelAlias:   "",
 		Category:     CategoryShell,
@@ -433,7 +469,108 @@ var Commands = []CommandSpec{
 	},
 }
 
-// Find looks up a command by canonical name or camelCase alias (case-insensitive).
+// BuiltinCommands holds an immutable copy of all built-in command specs.
+var BuiltinCommands []CommandSpec
+
+func init() {
+	BuiltinCommands = make([]CommandSpec, len(Commands))
+	for i := range Commands {
+		Commands[i].Source = SourceBuiltin
+		BuiltinCommands[i] = Commands[i]
+	}
+}
+
+// ReservedMetaNames cannot be overridden by custom commands or plugins to guarantee recovery.
+var ReservedMetaNames = map[string]bool{
+	"setup":    true,
+	"init":     true,
+	"complete": true,
+	"version":  true,
+	"help":     true,
+	"list":     true,
+	"menu":     true,
+	"doctor":   true,
+	"cmd":      true,
+}
+
+// SystemReservedAliases are common OS/shell commands that must not be shadowed on case-insensitive systems.
+var SystemReservedAliases = map[string]bool{
+	"git":     true,
+	"grep":    true,
+	"go":      true,
+	"gcc":     true,
+	"g++":     true,
+	"gpg":     true,
+	"gzip":    true,
+	"gunzip":  true,
+	"gdb":     true,
+	"gawk":    true,
+	"get":     true,
+	"groups":  true,
+	"gpasswd": true,
+	"gmake":   true,
+	"gprof":   true,
+	"gs":      true,
+	"gv":      true,
+	"gkit":    true,
+	"gk":      true,
+	"g":       true,
+}
+
+// ResetCustom restores Commands back to BuiltinCommands only.
+func ResetCustom() {
+	Commands = make([]CommandSpec, len(BuiltinCommands))
+	copy(Commands, BuiltinCommands)
+}
+
+// ApplyCustom merges validated custom overrides, custom commands, and plugins into Commands.
+func ApplyCustom(extras []CommandSpec) {
+	merged := make([]CommandSpec, len(BuiltinCommands))
+	copy(merged, BuiltinCommands)
+
+	indexByName := make(map[string]int, len(merged))
+	for i, c := range merged {
+		indexByName[strings.ToLower(c.Name)] = i
+	}
+
+	for _, ext := range extras {
+		lower := strings.ToLower(ext.Name)
+		if idx, exists := indexByName[lower]; exists && ext.Source == SourceOverride {
+			// Preserve category/example defaults if override left them blank.
+			orig := merged[idx]
+			if ext.Category == "" {
+				ext.Category = orig.Category
+			}
+			if ext.Usage == "" {
+				ext.Usage = orig.Usage
+			}
+			if ext.Example == "" {
+				ext.Example = orig.Example
+			}
+			merged[idx] = ext
+			continue
+		}
+		if _, exists := indexByName[lower]; exists {
+			continue
+		}
+		indexByName[lower] = len(merged)
+		merged = append(merged, ext)
+	}
+	Commands = merged
+}
+
+// FindBuiltin looks up a built-in command by canonical name or camelCase alias (case-insensitive).
+func FindBuiltin(name string) (CommandSpec, bool) {
+	lower := strings.ToLower(name)
+	for _, c := range BuiltinCommands {
+		if strings.ToLower(c.Name) == lower || (c.CamelAlias != "" && strings.ToLower(c.CamelAlias) == lower) {
+			return c, true
+		}
+	}
+	return CommandSpec{}, false
+}
+
+// Find looks up an active command by canonical name or camelCase alias (case-insensitive).
 func Find(name string) (CommandSpec, bool) {
 	lower := strings.ToLower(name)
 	for _, c := range Commands {
@@ -446,5 +583,5 @@ func Find(name string) (CommandSpec, bool) {
 
 // Categories returns categories in display order.
 func Categories() []Category {
-	return []Category{CategoryBranch, CategorySync, CategoryHistory, CategoryShell}
+	return []Category{CategoryBranch, CategorySync, CategoryHistory, CategoryShell, CategoryCustom}
 }

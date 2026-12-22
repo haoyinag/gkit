@@ -52,6 +52,12 @@ func GenerateInit(shellName string, opts InitOptions) (string, error) {
 	}
 }
 
+func sanitizeSummary(s string) string {
+	s = strings.ReplaceAll(s, "\r", " ")
+	s = strings.ReplaceAll(s, "\n", " ")
+	return strings.TrimSpace(s)
+}
+
 func subcommandNames() []string {
 	var names []string
 	for _, spec := range registry.Commands {
@@ -113,7 +119,7 @@ func generateBash(opts InitOptions) string {
 	b.WriteString("_gkit_branch_subcommands=\" " + strings.Join(branchSubcommands(), " ") + " \"\n")
 	b.WriteString("\n_gkit_cmd_desc() {\n    _gkit_desc_val=''\n    case \"$1\" in\n")
 	for _, spec := range registry.Commands {
-		escaped := strings.ReplaceAll(spec.LocalizedSummary(), "'", "'\\''")
+		escaped := strings.ReplaceAll(sanitizeSummary(spec.LocalizedSummary()), "'", "'\\''")
 		if spec.CamelAlias != "" {
 			fmt.Fprintf(&b, "        %s|%s) _gkit_desc_val='%s' ;;\n", spec.Name, spec.CamelAlias, escaped)
 		} else {
@@ -437,7 +443,7 @@ func generateZsh(opts InitOptions) string {
 	b.WriteString("  local -a subcmds branches\n")
 	b.WriteString("  subcmds=(\n")
 	for _, spec := range registry.Commands {
-		escaped := strings.ReplaceAll(spec.LocalizedSummary(), "'", "'\\''")
+		escaped := strings.ReplaceAll(sanitizeSummary(spec.LocalizedSummary()), "'", "'\\''")
 		fmt.Fprintf(&b, "    '%s:%s'\n", spec.Name, escaped)
 	}
 	b.WriteString("  )\n")
@@ -489,7 +495,7 @@ func generatePowerShell(opts InitOptions) string {
 
 	b.WriteString("\n$script:__gkitSubcommands = @(\n")
 	for _, spec := range registry.Commands {
-		escaped := strings.ReplaceAll(spec.LocalizedSummary(), "'", "''")
+		escaped := strings.ReplaceAll(sanitizeSummary(spec.LocalizedSummary()), "'", "''")
 		fmt.Fprintf(&b, "    @{ Name = '%s'; Tip = '%s' }\n", spec.Name, escaped)
 	}
 	b.WriteString(")\n")

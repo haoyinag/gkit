@@ -13,12 +13,18 @@
 
 ---
 
-## v0.2（下一阶段规划）
+## v0.2（已发布）
+
+- [x] **自定义命令与受控覆盖（Phase 1）**：支持用户级 `commands.json`（`exec` / `steps` / `shell` / `confirm`）、显式 `"override": true` + `--builtin` 逃生通道、受保护元命令锁、系统命令别名黑名单与 `GKIT_CALL_STACK` 防递归保护。
+- [x] **外部插件与诊断闭环（Phase 2）**：支持 `PATH` / `GKIT_PLUGIN_DIR` 发现 `gkit-<name>` 插件、新增 `gkit cmd`（`list`/`path`/`init`/`add`/`remove`）与 `gkit doctor`（冲突、插件与静态缓存新鲜度体检）。
+
+---
+
+## v0.3（下一阶段规划）
 
 - [ ] **macOS 真机全链路验收**：完成 Apple Silicon / Intel 上 `install.sh`、Zsh 补全、APFS 冲突归档与双语菜单实测。
 - [ ] **更多组合工作流（按需评估）**：
   - `gRename`：一键重命名本地分支、远端分支并同步迁移 `branch.<name>.base` 配置。
-  - `gSync`：一键串联 `update` + `merge` 同步基准分支。
   - 可选分支前缀约定（如 `git config gkit.branch.prefix`）。
 - [ ] **更多包管理器分发**：评估 Homebrew Tap（macOS/Linux）与 Winget（Windows）清单发布。
 
