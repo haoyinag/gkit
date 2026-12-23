@@ -13,6 +13,10 @@ A fast, zero-dependency, cross-platform Git workflow CLI written in Go.
 
 `gkit` wraps your system `git` binary—reusing your existing Git config, credentials, and SSH setup—while adding branch base tracking, ref-path conflict archiving, smart upstream pushing, and low-latency shell completions across Windows, macOS, and Linux.
 
+<p align="center">
+  <img src="docs/demo.gif" alt="gkit workflow demo" width="840" />
+</p>
+
 ## Why `gkit`?
 
 - **One binary, all platforms**: Works natively in Windows CMD, PowerShell, Git Bash, macOS/Linux Bash, and Zsh.

@@ -13,6 +13,10 @@
 
 `gkit` 直接封装你本机已有的 `git` 命令——完整复用你现有的 Git 配置、凭证助手与 SSH 密钥——同时补齐了**分支基线追踪、引用路径冲突自动归档、智能上游推送、以及全平台零延迟 Shell 补全**能力，支持 Windows、macOS 与 Linux。
 
+<p align="center">
+  <img src="docs/demo.gif" alt="gkit 工作流演示" width="840" />
+</p>
+
 ## 为什么选择 `gkit`？
 
 - **单二进制、全平台一致体验**：原生支持 Windows CMD、PowerShell、Git Bash、macOS/Linux Bash 与 Zsh。
