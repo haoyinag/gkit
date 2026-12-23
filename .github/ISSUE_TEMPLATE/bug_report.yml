@@ -1,0 +1,65 @@
+name: Bug Report / 缺陷反馈
+description: Report a bug or unexpected behavior in gkit / 反馈 gkit 的 Bug 或异常行为
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: textarea
+    id: description
+    attributes:
+      label: Describe the bug / 问题描述
+      description: A clear and concise description of what happened. / 简明描述发生了什么问题。
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating System / 操作系统
+      options:
+        - Windows 11 / 10 (amd64)
+        - Windows (arm64)
+        - macOS (Apple Silicon / arm64)
+        - macOS (Intel / amd64)
+        - Linux (amd64 / arm64)
+        - Other
+    validations:
+      required: true
+  - type: dropdown
+    id: shell
+    attributes:
+      label: Shell / 终端环境
+      options:
+        - PowerShell 5.1
+        - PowerShell 7+
+        - Windows Git Bash
+        - Windows CMD / Clink
+        - Zsh
+        - Bash
+        - Other
+    validations:
+      required: true
+  - type: input
+    id: versions
+    attributes:
+      label: Versions / 版本信息
+      description: Output of `gkit version`, `git --version`, and `GKIT_LANG` (if set).
+      placeholder: "gkit v0.2.0, git 2.47.0, GKIT_LANG=default"
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce / 复现步骤
+      placeholder: |
+        1. Run `gkit ...`
+        2. Observe ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected_actual
+    attributes:
+      label: Expected vs Actual behavior / 预期与实际结果
+      placeholder: |
+        - Expected:
+        - Actual:
+    validations:
+      required: true

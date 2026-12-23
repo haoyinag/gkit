@@ -1,3 +1,3 @@
 module github.com/haoyinag/gkit
 
-go 1.27.5
+go 1.22

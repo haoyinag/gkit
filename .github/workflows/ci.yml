@@ -5,6 +5,9 @@ on:
     branches: [master, main]
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
   test:
     strategy:
@@ -20,11 +23,51 @@ jobs:
         with:
           go-version: ${{ matrix.go }}
 
+      - name: Verify zero third-party dependencies
+        shell: bash
+        run: |
+          if grep -E '^\s*require\b' go.mod; then
+            echo "ERROR: go.mod must not contain external require modules"
+            exit 1
+          fi
+
+      - name: Check formatting (gofmt)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          unformatted=$(gofmt -l .)
+          if [ -n "$unformatted" ]; then
+            echo "Unformatted Go files:"
+            echo "$unformatted"
+            exit 1
+          fi
+
       - name: Vet
         run: go vet ./...
 
-      - name: Test
-        run: go test -v ./...
+      - name: Test (with race detector on Unix)
+        if: runner.os != 'Windows'
+        run: go test -race -v -count=1 ./...
+
+      - name: Test (Windows)
+        if: runner.os == 'Windows'
+        run: go test -v -count=1 ./...
 
       - name: Build binary
         run: go build ./cmd/gkit
+
+  cross-compile:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.24"
+
+      - name: Cross-compile darwin/arm64, linux/amd64, windows/amd64
+        shell: bash
+        run: |
+          GOOS=darwin  GOARCH=arm64 go build -o /tmp/gkit-darwin-arm64 ./cmd/gkit
+          GOOS=linux   GOARCH=amd64 go build -o /tmp/gkit-linux-amd64  ./cmd/gkit
+          GOOS=windows GOARCH=amd64 go build -o /tmp/gkit-windows-amd64.exe ./cmd/gkit

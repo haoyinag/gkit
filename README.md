@@ -5,6 +5,8 @@
 [![Pages](https://img.shields.io/badge/Docs-GitHub%20Pages-38bdf8.svg)](https://haoyinag.github.io/gkit/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
+**English** | [简体中文](README.zh-CN.md)
+
 > **Project Homepage**: [https://haoyinag.github.io/gkit/](https://haoyinag.github.io/gkit/)
 
 A fast, zero-dependency, cross-platform Git workflow CLI written in Go.
@@ -133,11 +135,11 @@ Core commands work directly (`gkit new`, `gkit change`, `gkit merge`, …), and 
 | `gkit current` | `gCurrent` | Print the current branch name cleanly to `stdout`. Exits non-zero on detached HEAD. | None (`stdout` is strictly the branch name). |
 | `gkit branch [args...]` | `gBranch` | List or manage branches (`git branch`). | All args pass verbatim to `git branch`. |
 | `gkit base` | `gBase` | Print `branch.<current>.base`, or infer from `HEAD` reflog. Exits non-zero if unknown. | None (`stdout` is strictly the branch name). |
-| `gkit new <branch> [base]` | `gNew` | Confirm and create branch, record base, handle single local ref-path conflict by archiving to `archive/<old>`, optionally push. | Reads `<branch>` and optional `[base]` only. |
+| `gkit new <branch> [base] [--offline]` | `gNew` | Confirm and create branch, record base, handle single local ref-path conflict by archiving to `archive/<old>`, optionally push. | Reads `<branch>`, optional `[base]`, and `--offline` (skips `origin` check/push). |
 | `gkit change [branch]` | `gChange` | Switch local branch, track from `origin`, open interactive local picker when omitted, or delegate `-b` to `new`. | `-b` forwards remaining args to `new`. |
 | `gkit local <branch>` | `gLocal` | Create and switch to a local branch from `HEAD` without querying `origin`. | Reads `<branch>` only. |
 | `gkit del [branch]` | `gDel` | Delete a local branch (interactive picker if omitted, `-D` fallback) and optionally delete `origin/<branch>`. | Optional branch name; prompts before force-delete or remote deletion. |
-| `gkit clean [--force]` | `gClean` | Prune `origin` and clean merged or `[gone]` local branches after confirmation. | Protects current/`main`/`master`/`develop`; `--force` uses `-D`. |
+| `gkit clean [--force\|-D]` | `gClean` | Prune `origin` and clean merged or `[gone]` local branches after confirmation. | Protects current/`main`/`master`/`develop`; `--force`/`-D` uses `-D`. |
 | `gkit merge [branch] [--rebase]` | `gMerge` | Fetch `origin/<branch>` (defaults to `gkit base`) and merge or rebase `FETCH_HEAD`. | Accepts optional branch and `--rebase`; fetch/merge flags are fixed. |
 | `gkit update [pull args...]` | `gUpdate` | Run `git fetch origin`, then `git pull`. | Extra args pass **only** to step 2 (`git pull`). |
 | `gkit status [args...]` | `gStatus` | Show working tree status (`git status`). | All args pass verbatim to `git status`. |
@@ -236,8 +238,8 @@ gkit setup --with-g
 - **Architecture & Workflows**: [docs/WORKFLOW.md](./docs/WORKFLOW.md)
 - **Roadmap**: [docs/ROADMAP.md](./docs/ROADMAP.md)
 - **Acceptance Checklist**: [docs/ACCEPTANCE.md](./docs/ACCEPTANCE.md)
-- **Changelog**: [CHANGELOG.md](./CHANGELOG.md)
-- **Security & Privacy**: [SECURITY.md](./SECURITY.md)
+- **Changelog**: [CHANGELOG.md](./CHANGELOG.md) · **Release Guide**: [docs/RELEASING.md](./docs/RELEASING.md)
+- **Security & Privacy**: [SECURITY.md](./SECURITY.md) · **Code of Conduct**: [CODE_OF_CONDUCT.md](./CODE_OF_CONDUCT.md)
 - **Contributing**: [CONTRIBUTING.md](./CONTRIBUTING.md) · **Agent/Contributor Contract**: [AGENTS.md](./AGENTS.md)
 
 ## License

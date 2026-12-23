@@ -1,0 +1,29 @@
+name: Feature / Shell Request / 功能与 Shell 集成建议
+description: Suggest a new Git workflow subcommand or shell integration improvement / 建议新的 Git 工作流命令或 Shell 体验改进
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: summary
+    attributes:
+      label: Summary / 需求概述
+      description: Describe the command, workflow, or shell integration you would like to add or improve.
+    validations:
+      required: true
+  - type: textarea
+    id: motivation
+    attributes:
+      label: Motivation / Current Pain Point / 背景与痛点
+      description: What repetitive Git steps or shell friction does this solve?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed Command & Behavior / 建议命令与行为
+      placeholder: |
+        - Subcommand / alias: (e.g. `gkit rename` / `gRename`)
+        - Expected flags & passthrough behavior:
+        - Safety / confirmation considerations (if destructive):
+    validations:
+      required: false

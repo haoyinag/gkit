@@ -12,8 +12,8 @@ import (
 )
 
 const (
-	EnvCallStack   = "GKIT_CALL_STACK"
-	MaxCallDepth   = 8
+	EnvCallStack = "GKIT_CALL_STACK"
+	MaxCallDepth = 8
 )
 
 // SelfRunner executes a nested `gkit` invocation in-process.

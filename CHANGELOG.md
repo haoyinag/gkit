@@ -5,6 +5,18 @@ All notable changes to `gkit` will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.1] - 2026-12-23
+
+### Added
+- **Bilingual README (`README.md` + `README.zh-CN.md`)**: Default English homepage README with a top language switcher linking to the complete Simplified Chinese README.
+- **Open-source community & governance files**:
+  - Added `.github/pull_request_template.md`, `CODE_OF_CONDUCT.md` (Contributor Covenant v2.1), `docs/RELEASING.md`, `.editorconfig`, and `.github/dependabot.yml`.
+  - Upgraded GitHub Issue templates to bilingual structured YAML Issue Forms (`.github/ISSUE_TEMPLATE/bug_report.yml`, `feature_request.yml`) with `config.yml` routing security reports and Discussions.
+
+### Changed
+- **Go version & CI hardening**: Aligned `go.mod` to `go 1.22` (matching README/CONTRIBUTING and CI Go 1.24), added minimal `permissions`, zero third-party dependency check, Linux `gofmt` check, Unix `-race` tests, and 3-OS cross-compilation job in `.github/workflows/ci.yml`.
+- **Release packaging**: Included `README.zh-CN.md` and `CHANGELOG.md` in `.goreleaser.yaml` archives, expanded `CONTRIBUTING.md`, and updated `packaging/scoop/gkit.json` to `0.2.0` checksums.
+
 ## [0.2.0] - 2026-12-22
 
 ### Added
