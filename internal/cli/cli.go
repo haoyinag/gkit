@@ -17,6 +17,8 @@ var Version = "0.1.0-dev"
 
 // Run executes gkit with the given arguments and returns the process exit code.
 func Run(ctx *commands.Context, args []string) int {
+	commands.CleanupStaleOldBinary()
+
 	forceBuiltin := false
 	if len(args) > 0 && args[0] == "--builtin" {
 		forceBuiltin = true
@@ -147,6 +149,8 @@ func Run(ctx *commands.Context, args []string) int {
 		return commands.Last(ctx, rest)
 	case "log":
 		return commands.Log(ctx, rest)
+	case "show":
+		return commands.Show(ctx, rest)
 	case "graph":
 		return commands.Graph(ctx, rest)
 	case "undo":
@@ -157,6 +161,8 @@ func Run(ctx *commands.Context, args []string) int {
 		return runMenu(ctx)
 	case "setup":
 		return runSetup(ctx, rest)
+	case "upgrade":
+		return commands.Upgrade(ctx, rest, Version)
 	case "init":
 		return runInit(ctx, rest)
 	case "complete":
@@ -205,9 +211,13 @@ func printCommandHelp(ctx *commands.Context, spec registry.CommandSpec) {
 func runSetup(ctx *commands.Context, args []string) int {
 	shellName := ""
 	printOnly := false
+	removeMode := false
+	refreshMode := false
+	allShells := false
 	opts := shell.InitOptions{
 		WithG:     false,
 		WithCamel: true,
+		Version:   Version,
 	}
 	for i := 0; i < len(args); i++ {
 		arg := args[i]
@@ -222,6 +232,12 @@ func runSetup(ctx *commands.Context, args []string) int {
 			opts.MenuTab = true
 		case "--print":
 			printOnly = true
+		case "--remove", "--uninstall":
+			removeMode = true
+		case "--refresh":
+			refreshMode = true
+		case "--all":
+			allShells = true
 		case "--shell":
 			if i+1 >= len(args) {
 				ctx.UI.Error("Missing value for --shell.")
@@ -241,47 +257,158 @@ func runSetup(ctx *commands.Context, args []string) int {
 		}
 	}
 
-	if shellName == "" || strings.EqualFold(shellName, "auto") {
-		shellName = shell.DetectShell()
-	}
-
-	profilePath, err := shell.ProfilePath(shellName)
-	if err != nil {
-		ctx.UI.Error("%s.", err.Error())
-		return 1
-	}
-	cachePath, err := shell.CacheScriptPath(shellName, profilePath)
-	if err != nil {
-		ctx.UI.Error("%s.", err.Error())
-		return 1
-	}
-	initScript, err := shell.GenerateInit(shellName, opts)
-	if err != nil {
-		ctx.UI.Error("%s.", err.Error())
-		return 1
-	}
-	initLine, err := shell.InitLine(shellName, opts)
-	if err != nil {
-		ctx.UI.Error("%s.", err.Error())
-		return 1
-	}
-	if printOnly {
-		ctx.UI.Info("%s", i18n.Tf("Target profile (%s): %s", "目标配置文件 (%s)：%s", shellName, profilePath))
-		ctx.UI.Info("%s", i18n.Tf("Cached init script: %s", "静态缓存脚本：%s", cachePath))
-		fmt.Fprint(ctx.UI.Out, shell.FormatProfileBlock(initLine))
+	if refreshMode {
+		results, err := shell.RefreshInstalledShells(Version)
+		if err != nil {
+			ctx.UI.Error("%s", i18n.Tf("Failed to refresh shell caches: %v", "刷新 Shell 缓存失败：%v", err))
+			return 1
+		}
+		if len(results) == 0 {
+			ctx.UI.Info("%s", i18n.T("No existing gkit shell caches found. Run `gkit setup --with-g` to configure your shell.", "未检测到已配置的 Shell 缓存，可运行 `gkit setup --with-g` 初始化配置。"))
+			return 0
+		}
+		for _, r := range results {
+			if r.Updated {
+				ctx.UI.OK("%s", i18n.Tf("Refreshed %s cache: %s", "已刷新 %s 缓存：%s", r.Shell, r.CachePath))
+			} else {
+				ctx.UI.Info("%s", i18n.Tf("%s cache is already up to date: %s", "%s 缓存已是最新：%s", r.Shell, r.CachePath))
+			}
+		}
+		ctx.UI.Info("%s", i18n.T("Restart your terminal (or re-source the cache script) for updated completions to take effect.", "重启终端（或重新加载缓存脚本）即可生效最新命令与补全。"))
 		return 0
 	}
-	updated, err := shell.SetupProfile(shellName, profilePath, cachePath, initScript, initLine)
-	if err != nil {
-		ctx.UI.Error("%s", i18n.Tf("Failed to update %s: %v", "更新 %s 失败：%v", profilePath, err))
-		return 1
+
+	if removeMode {
+		targets := []string{}
+		if allShells {
+			targets = shell.KnownShells()
+		} else {
+			if shellName == "" || strings.EqualFold(shellName, "auto") {
+				shellName = shell.DetectShell()
+			}
+			targets = []string{shellName}
+		}
+		anyRemoved := false
+		seenProfile := make(map[string]bool)
+		for _, sh := range targets {
+			profilePath, err := shell.ProfilePath(sh)
+			if err != nil {
+				continue
+			}
+			cachePath, err := shell.CacheScriptPath(sh, profilePath)
+			if err != nil {
+				continue
+			}
+			key := strings.ToLower(profilePath + "|" + cachePath)
+			if seenProfile[key] {
+				continue
+			}
+			seenProfile[key] = true
+
+			rmProfile, rmCache, err := shell.RemoveProfile(sh, profilePath, cachePath)
+			if err != nil {
+				ctx.UI.Error("%s", i18n.Tf("Failed to remove %s setup: %v", "移除 %s 配置失败：%v", sh, err))
+				return 1
+			}
+			if rmProfile || rmCache {
+				anyRemoved = true
+				ctx.UI.OK("%s", i18n.Tf("Removed gkit integration for %s (profile: %s, cache: %s).", "已移除 %s 的 gkit 集成（配置：%s，缓存：%s）。", sh, profilePath, cachePath))
+			}
+		}
+		if !anyRemoved {
+			ctx.UI.Info("%s", i18n.T("No gkit shell integration found to remove.", "未检测到需要移除的 gkit Shell 集成配置。"))
+		} else {
+			ctx.UI.Info("%s", i18n.T("Custom commands (commands.json) were preserved. Restart your terminal to clear active shell functions.", "已保留自定义命令配置（commands.json）。请重启终端以清除当前会话中的旧函数。"))
+		}
+		return 0
 	}
-	if updated {
-		ctx.UI.OK("%s", i18n.Tf("Configured %s in %s (cached script: %s).", "已完成 %s 配置：%s（缓存脚本：%s）。", shellName, profilePath, cachePath))
+
+	targets := []string{}
+	if allShells {
+		targets = shell.KnownShells()
 	} else {
-		ctx.UI.Info("%s", i18n.Tf("%s is already up to date in %s.", "%s 配置已是最新：%s。", shellName, profilePath))
+		if shellName == "" || strings.EqualFold(shellName, "auto") {
+			shellName = shell.DetectShell()
+		}
+		targets = []string{shellName}
 	}
-	ctx.UI.Info("%s . \"%s\"", i18n.T("Restart your terminal to activate, or run:", "重启终端即可生效，或立即执行："), cachePath)
+
+	seenCache := make(map[string]bool)
+	lastCachePath := ""
+	for _, targetShell := range targets {
+		profilePath, err := shell.ProfilePath(targetShell)
+		if err != nil {
+			if allShells {
+				continue
+			}
+			ctx.UI.Error("%s.", err.Error())
+			return 1
+		}
+		cachePath, err := shell.CacheScriptPath(targetShell, profilePath)
+		if err != nil {
+			if allShells {
+				continue
+			}
+			ctx.UI.Error("%s.", err.Error())
+			return 1
+		}
+		key := strings.ToLower(cachePath)
+		if seenCache[key] {
+			continue
+		}
+		seenCache[key] = true
+
+		initScript, err := shell.GenerateInit(targetShell, opts)
+		if err != nil {
+			ctx.UI.Error("%s.", err.Error())
+			return 1
+		}
+		initLine, err := shell.InitLine(targetShell, opts)
+		if err != nil {
+			ctx.UI.Error("%s.", err.Error())
+			return 1
+		}
+		if printOnly {
+			ctx.UI.Info("%s", i18n.Tf("Target profile (%s): %s", "目标配置文件 (%s)：%s", targetShell, profilePath))
+			ctx.UI.Info("%s", i18n.Tf("Cached init script: %s", "静态缓存脚本：%s", cachePath))
+			fmt.Fprint(ctx.UI.Out, shell.FormatProfileBlock(initLine))
+			continue
+		}
+		updated, err := shell.SetupProfile(targetShell, profilePath, cachePath, initScript, initLine)
+		if err != nil {
+			if allShells {
+				ctx.UI.Warn("%s", i18n.Tf("Skipped %s (%v).", "跳过 %s（%v）。", targetShell, err))
+				continue
+			}
+			ctx.UI.Error("%s", i18n.Tf("Failed to update %s: %v", "更新 %s 失败：%v", profilePath, err))
+			return 1
+		}
+		lastCachePath = cachePath
+		if updated {
+			ctx.UI.OK("%s", i18n.Tf("Configured %s in %s (cached script: %s).", "已完成 %s 配置：%s（缓存脚本：%s）。", targetShell, profilePath, cachePath))
+		} else {
+			ctx.UI.Info("%s", i18n.Tf("%s is already up to date in %s.", "%s 配置已是最新：%s。", targetShell, profilePath))
+		}
+	}
+	if printOnly {
+		return 0
+	}
+	var enabled []string
+	enabled = append(enabled, "gkit", "gk")
+	if opts.WithG {
+		enabled = append(enabled, "g")
+	}
+	if opts.WithCamel {
+		enabled = append(enabled, "gXxxx")
+	}
+	if opts.MenuTab {
+		enabled = append(enabled, "Tab=MenuComplete")
+	}
+	ctx.UI.Info("%s %s", i18n.T("Enabled:", "已启用："), strings.Join(enabled, ", "))
+	if lastCachePath != "" {
+		ctx.UI.Info("%s . \"%s\"", i18n.T("Restart your terminal to activate, or run:", "重启终端即可生效，或立即执行："), lastCachePath)
+	}
+	ctx.UI.Info("%s", i18n.T("Quick start: `gkit list` (commands) | `gkit menu` (interactive) | `gkit doctor` (health check)", "快速上手：`gkit list`（命令清单）| `gkit menu`（交互菜单）| `gkit doctor`（环境体检）"))
 	return 0
 }
 
@@ -294,6 +421,7 @@ func runInit(ctx *commands.Context, args []string) int {
 	opts := shell.InitOptions{
 		WithG:     false,
 		WithCamel: true,
+		Version:   Version,
 	}
 	for _, arg := range args {
 		switch arg {

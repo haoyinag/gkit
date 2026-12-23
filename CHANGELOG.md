@@ -5,6 +5,26 @@ All notable changes to `gkit` will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.0] - 2026-12-23
+
+### Added
+- **Commit inspector (`gkit show` / `gShow`)**:
+  - Displays commit metadata, changed file list with status (`A`/`M`/`D`/`R`) and line counts, plus a compact `-U2` code preview with smart truncation and lockfile/minified diff omission.
+  - Supports `--files`/`--stat` (file list only), `--full` (complete diff), per-file path filtering (`gkit show <hash> <file>`), interactive recent-commit picker when omitted, and proper merge commit (`-m --first-parent`) handling.
+- **Built-in self-upgrade (`gkit upgrade` / `gUpgrade`)**:
+  - Checks latest releases via redirect-first resolution (rate-limit resilient), verifies SHA256 against `checksums.txt`, performs atomic binary replacement with Windows `.old` rollback/cleanup, detects package-manager installs (Homebrew/Scoop/Winget) to avoid overwriting managed binaries, and auto-refreshes shell caches.
+- **Cross-platform uninstall & shell lifecycle**:
+  - Added `gkit setup --remove [--all]` and `gkit setup --refresh` (preserving saved `# gkit-meta` flags across upgrades), PowerShell 7 (`pwsh`) `$PROFILE` support, `scripts/uninstall.sh`, and `scripts/uninstall.ps1` (preserving `commands.json` by default unless `--purge`/`-Purge`).
+  - Enhanced `gkit doctor` to detect stale shell cache versions against `gkit` binary version and flag duplicate `gkit` copies on `PATH`.
+
+### Changed
+- **Compact `gkit list` UX**: Defaults to a clean single-line-per-command catalog (hiding internal `complete` glue); supports `-v`/`--verbose` for full usage/examples, `--all`, and keyword/category filtering (`gkit list branch`).
+- **`gkit cmd` auto-refresh**: `cmd init`/`add`/`remove` now automatically refresh installed shell caches.
+- **macOS full-shell UX parity**:
+  - Fixed Zsh case-insensitive camelCase command completion (`gl<Tab>` -> `gLog`/`gLast`/`gList`/`gLocal`/`gLatest`) with localized descriptions via `_gkit_zsh_command`, `menu select`, and `compinit -i`.
+  - Enabled case-insensitive Tab completion for macOS Bash 3.2+, extended inline color menus to interactive Bash 5+ TTYs, synced `~/.bash_profile` on macOS Bash setup/remove, and added idempotent `~/.local/bin` PATH guards in cached Bash/Zsh scripts.
+- **Hardened installers (`scripts/install.sh` & `scripts/install.ps1`)**: Added SHA256 `checksums.txt` verification, redirect-first latest resolution, Windows atomic replace with rollback, and `setup --refresh` on upgrades.
+
 ## [0.3.0] - 2026-12-23
 
 ### Added

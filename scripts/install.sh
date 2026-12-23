@@ -1,5 +1,5 @@
 #!/usr/bin/env sh
-# One-line installer for gkit on macOS and Linux.
+# One-line installer & updater for gkit on macOS and Linux.
 # Usage: curl -fsSL https://raw.githubusercontent.com/haoyinag/gkit/master/scripts/install.sh | sh
 set -eu
 
@@ -24,11 +24,48 @@ detect_arch() {
     esac
 }
 
+resolve_latest_tag() {
+    # Prefer HTTP redirect to avoid unauthenticated GitHub API rate limits.
+    loc="$(curl -fsSI "https://github.com/$REPO/releases/latest" 2>/dev/null | tr -d '\r' | sed -n 's/^[Ll]ocation:[[:space:]]*//p' | head -n 1 || true)"
+    case "$loc" in
+        */tag/*)
+            printf '%s\n' "${loc##*/tag/}"
+            return 0
+            ;;
+    esac
+    curl -fsSL "https://api.github.com/repos/$REPO/releases/latest" \
+        | sed -n 's/.*"tag_name"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' \
+        | head -n 1
+}
+
+verify_sha256() {
+    file="$1"
+    expected="$2"
+    if command -v sha256sum >/dev/null 2>&1; then
+        actual="$(sha256sum "$file" | awk '{print $1}')"
+    elif command -v shasum >/dev/null 2>&1; then
+        actual="$(shasum -a 256 "$file" | awk '{print $1}')"
+    else
+        echo "[warn] Neither sha256sum nor shasum found; skipping SHA256 verification." >&2
+        return 0
+    fi
+    if [ "$(printf '%s' "$actual" | tr '[:upper:]' '[:lower:]')" != "$(printf '%s' "$expected" | tr '[:upper:]' '[:lower:]')" ]; then
+        echo "[error] SHA256 mismatch for $file (expected $expected, got $actual)." >&2
+        exit 1
+    fi
+    echo "[ok] SHA256 checksum verified."
+}
+
 OS="$(detect_os)"
 ARCH="$(detect_arch)"
 
+PREV_VER=""
+if [ -x "$INSTALL_DIR/gkit" ]; then
+    PREV_VER="$("$INSTALL_DIR/gkit" version 2>/dev/null | awk '{print $2}' || true)"
+fi
+
 if [ "$VERSION" = "latest" ]; then
-    TAG="$(curl -fsSL "https://api.github.com/repos/$REPO/releases/latest" | sed -n 's/.*"tag_name"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -n 1)"
+    TAG="$(resolve_latest_tag)"
 else
     TAG="$VERSION"
 fi
@@ -41,20 +78,37 @@ fi
 
 VER_NO_V="${TAG#v}"
 ASSET="gkit_${VER_NO_V}_${OS}_${ARCH}.tar.gz"
-URL="https://github.com/$REPO/releases/download/$TAG/$ASSET"
+BASE_URL="https://github.com/$REPO/releases/download/$TAG"
+URL="$BASE_URL/$ASSET"
+CHECKSUM_URL="$BASE_URL/checksums.txt"
 
 TMP_DIR="$(mktemp -d)"
 trap 'rm -rf "$TMP_DIR"' EXIT
 
-echo "[step] Downloading $URL..."
+echo "[step] Downloading checksums.txt and $ASSET ($TAG)..."
+curl -fsSL "$CHECKSUM_URL" -o "$TMP_DIR/checksums.txt"
 curl -fsSL "$URL" -o "$TMP_DIR/$ASSET"
+
+EXPECTED_HASH="$(awk -v asset="$ASSET" '$2 == asset || $2 == "*"asset {print $1; exit}' "$TMP_DIR/checksums.txt")"
+if [ -z "$EXPECTED_HASH" ]; then
+    echo "[error] Could not find checksum entry for $ASSET in checksums.txt." >&2
+    exit 1
+fi
+verify_sha256 "$TMP_DIR/$ASSET" "$EXPECTED_HASH"
 
 echo "[step] Extracting to $INSTALL_DIR..."
 mkdir -p "$INSTALL_DIR"
 tar -xzf "$TMP_DIR/$ASSET" -C "$TMP_DIR"
-install -m 0755 "$TMP_DIR/gkit" "$INSTALL_DIR/gkit"
+install -m 0755 "$TMP_DIR/gkit" "$INSTALL_DIR/gkit.new.$$"
+mv -f "$TMP_DIR/gkit" "$INSTALL_DIR/gkit.new.$$" 2>/dev/null || true
+chmod 0755 "$INSTALL_DIR/gkit.new.$$"
+mv -f "$INSTALL_DIR/gkit.new.$$" "$INSTALL_DIR/gkit"
 
-echo "[ok] Installed $INSTALL_DIR/gkit ($TAG)."
+if [ -n "$PREV_VER" ]; then
+    echo "[ok] Updated $INSTALL_DIR/gkit ($PREV_VER -> $TAG)."
+else
+    echo "[ok] Installed $INSTALL_DIR/gkit ($TAG)."
+fi
 
 case ":$PATH:" in
     *":$INSTALL_DIR:"*) ;;
@@ -65,11 +119,17 @@ case ":$PATH:" in
 esac
 
 if [ "${GKIT_SKIP_SETUP:-0}" != "1" ]; then
-    if [ "$WITH_G" = "1" ]; then
+    if [ -n "$PREV_VER" ] && { [ -f "$HOME/.config/gkit/init.zsh" ] || [ -f "$HOME/.config/gkit/init.bash" ]; }; then
+        "$INSTALL_DIR/gkit" setup --refresh
+    elif [ "$WITH_G" = "1" ]; then
         "$INSTALL_DIR/gkit" setup --with-g
     else
         "$INSTALL_DIR/gkit" setup
     fi
 fi
 
-echo "[ok] Done. Restart your terminal to start using gkit and gk."
+echo "[info] Useful commands: gkit list | gkit doctor | gkit upgrade | gkit setup --remove"
+if [ "$WITH_G" = "1" ] && [ -z "$PREV_VER" ]; then
+    echo "[info] Short alias 'g' is enabled by default. To disable it anytime, run: gkit setup"
+fi
+echo "[ok] Done. Restart your terminal to activate."

@@ -20,6 +20,9 @@ func DetectShell() string {
 	if os.Getenv("PSModulePath") != "" && runtime.GOOS == "windows" {
 		// Inside PowerShell on Windows (unless explicitly in Git Bash / MSYS).
 		if os.Getenv("MSYSTEM") == "" && os.Getenv("BASH_VERSION") == "" {
+			if isPowerShell7Env() {
+				return "pwsh"
+			}
 			return "powershell"
 		}
 	}
@@ -29,6 +32,8 @@ func DetectShell() string {
 		return "zsh"
 	case strings.Contains(sh, "bash"):
 		return "bash"
+	case strings.Contains(sh, "pwsh"):
+		return "pwsh"
 	}
 	if os.Getenv("MSYSTEM") != "" {
 		return "bash"
@@ -42,6 +47,14 @@ func DetectShell() string {
 	return "bash"
 }
 
+func isPowerShell7Env() bool {
+	if strings.TrimSpace(os.Getenv("POWERSHELL_DISTRIBUTION_CHANNEL")) != "" {
+		return true
+	}
+	psMod := strings.ToLower(os.Getenv("PSModulePath"))
+	return strings.Contains(psMod, `\powershell\7\`) || strings.Contains(psMod, `\documents\powershell\modules`)
+}
+
 // ProfilePath returns the default profile file path for a given shell.
 func ProfilePath(shellName string) (string, error) {
 	home, err := os.UserHomeDir()
@@ -53,7 +66,17 @@ func ProfilePath(shellName string) (string, error) {
 		return filepath.Join(home, ".bashrc"), nil
 	case "zsh":
 		return filepath.Join(home, ".zshrc"), nil
-	case "powershell", "pwsh", "ps":
+	case "pwsh":
+		if runtime.GOOS == "windows" {
+			if out, err := exec.Command("pwsh", "-NoProfile", "-Command", "$PROFILE").Output(); err == nil {
+				if p := strings.TrimSpace(string(out)); p != "" {
+					return p, nil
+				}
+			}
+			return filepath.Join(home, "Documents", "PowerShell", "Microsoft.PowerShell_profile.ps1"), nil
+		}
+		return filepath.Join(home, ".config", "powershell", "Microsoft.PowerShell_profile.ps1"), nil
+	case "powershell", "ps":
 		if runtime.GOOS == "windows" {
 			// Query PowerShell for the real $PROFILE path (handles OneDrive Documents redirection).
 			if out, err := exec.Command("powershell", "-NoProfile", "-Command", "$PROFILE").Output(); err == nil {
@@ -104,6 +127,15 @@ func FormatProfileBlock(initLine string) string {
 	return blockStart + "\n" + initLine + "\n" + blockEnd + "\n"
 }
 
+func powerShellHostExe(shellName string) string {
+	if strings.EqualFold(shellName, "pwsh") {
+		if _, err := exec.LookPath("pwsh"); err == nil {
+			return "pwsh"
+		}
+	}
+	return "powershell"
+}
+
 // SetupProfile writes the static cached init script and upserts the fenced hook in profilePath.
 // On Windows PowerShell, both file writes are delegated to the host powershell process
 // so unsigned binaries do not trigger enterprise DLP transparent encryption.
@@ -111,7 +143,7 @@ func SetupProfile(shellName, profilePath, cachePath, initScript, initLine string
 	if runtime.GOOS == "windows" {
 		switch strings.ToLower(shellName) {
 		case "powershell", "pwsh", "ps":
-			return upsertPowerShellViaHost(profilePath, cachePath, initScript, initLine)
+			return upsertPowerShellViaHost(powerShellHostExe(shellName), profilePath, cachePath, initScript, initLine)
 		}
 	}
 	cacheUpdated, err := writeFileIfChanged(cachePath, initScript)
@@ -122,7 +154,47 @@ func SetupProfile(shellName, profilePath, cachePath, initScript, initLine string
 	if err != nil {
 		return false, err
 	}
-	return cacheUpdated || profileUpdated, nil
+	// On macOS, Terminal opens Bash as a login shell (~/.bash_profile instead of ~/.bashrc).
+	extraUpdated := false
+	if runtime.GOOS == "darwin" && strings.EqualFold(shellName, "bash") {
+		if home, hErr := os.UserHomeDir(); hErr == nil {
+			bashProfile := filepath.Join(home, ".bash_profile")
+			if bpUpdated, bpErr := UpsertProfileBlock(bashProfile, initLine); bpErr == nil {
+				extraUpdated = bpUpdated
+			}
+		}
+	}
+	return cacheUpdated || profileUpdated || extraUpdated, nil
+}
+
+// RemoveProfile removes the fenced gkit init block from profilePath and deletes cachePath.
+// User custom commands (`commands.json`) are intentionally preserved.
+func RemoveProfile(shellName, profilePath, cachePath string) (removedProfile bool, removedCache bool, err error) {
+	if runtime.GOOS == "windows" {
+		switch strings.ToLower(shellName) {
+		case "powershell", "pwsh", "ps":
+			return removePowerShellViaHost(powerShellHostExe(shellName), profilePath, cachePath)
+		}
+	}
+	removedProfile, err = RemoveProfileBlock(profilePath)
+	if err != nil {
+		return false, false, err
+	}
+	if runtime.GOOS == "darwin" && strings.EqualFold(shellName, "bash") {
+		if home, hErr := os.UserHomeDir(); hErr == nil {
+			if bpRemoved, bpErr := RemoveProfileBlock(filepath.Join(home, ".bash_profile")); bpErr == nil && bpRemoved {
+				removedProfile = true
+			}
+		}
+	}
+	if cachePath != "" {
+		if rmErr := os.Remove(cachePath); rmErr == nil {
+			removedCache = true
+		} else if !os.IsNotExist(rmErr) {
+			return removedProfile, false, rmErr
+		}
+	}
+	return removedProfile, removedCache, nil
 }
 
 func writeFileIfChanged(path, content string) (bool, error) {
@@ -142,7 +214,7 @@ func writeFileIfChanged(path, content string) (bool, error) {
 	return true, nil
 }
 
-func upsertPowerShellViaHost(profilePath, cachePath, initScript, initLine string) (bool, error) {
+func upsertPowerShellViaHost(hostExe, profilePath, cachePath, initScript, initLine string) (bool, error) {
 	script := `
 $ErrorActionPreference = 'Stop'
 $p = $env:GKIT_SETUP_PROFILE
@@ -197,7 +269,7 @@ if ($cacheUpdated -or $profileUpdated) {
     Write-Output 'UNCHANGED'
 }
 `
-	cmd := exec.Command("powershell", "-NoProfile", "-Command", script)
+	cmd := exec.Command(hostExe, "-NoProfile", "-Command", script)
 	cmd.Stdin = strings.NewReader(base64.StdEncoding.EncodeToString([]byte(initScript)))
 	cmd.Env = append(os.Environ(),
 		"GKIT_SETUP_PROFILE="+profilePath,
@@ -255,4 +327,190 @@ func UpsertProfileBlock(profilePath, initLine string) (updated bool, err error) 
 		return false, err
 	}
 	return true, nil
+}
+
+// RemoveProfileBlock removes the fenced gkit initialization block from profilePath idempotently.
+func RemoveProfileBlock(profilePath string) (bool, error) {
+	raw, err := os.ReadFile(profilePath)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return false, nil
+		}
+		return false, err
+	}
+	existing := strings.TrimPrefix(string(raw), "\xef\xbb\xbf")
+	startIdx := strings.Index(existing, blockStart)
+	endIdx := strings.Index(existing, blockEnd)
+	if startIdx < 0 || endIdx <= startIdx {
+		return false, nil
+	}
+
+	afterEnd := endIdx + len(blockEnd)
+	if afterEnd < len(existing) && existing[afterEnd] == '\r' {
+		afterEnd++
+	}
+	if afterEnd < len(existing) && existing[afterEnd] == '\n' {
+		afterEnd++
+	}
+
+	prefix := existing[:startIdx]
+	suffix := existing[afterEnd:]
+	// Collapse redundant blank line left behind when removing a trailing block.
+	if suffix == "" {
+		prefix = strings.TrimRight(prefix, "\r\n")
+		if prefix != "" {
+			prefix += "\n"
+		}
+	} else if strings.HasSuffix(prefix, "\n\n") || strings.HasSuffix(prefix, "\r\n\r\n") {
+		if strings.HasSuffix(prefix, "\r\n\r\n") {
+			prefix = strings.TrimSuffix(prefix, "\r\n")
+		} else {
+			prefix = strings.TrimSuffix(prefix, "\n")
+		}
+	}
+
+	next := prefix + suffix
+	if next == existing {
+		return false, nil
+	}
+	if err := os.WriteFile(profilePath, []byte(next), 0o644); err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
+func removePowerShellViaHost(hostExe, profilePath, cachePath string) (bool, bool, error) {
+	script := `
+$ErrorActionPreference = 'Stop'
+$p = $env:GKIT_SETUP_PROFILE
+$cachePath = $env:GKIT_SETUP_CACHE
+$startMarker = '# >>> gkit initialize >>>'
+$endMarker = '# <<< gkit initialize <<<'
+$utf8Bom = New-Object System.Text.UTF8Encoding $true
+$removedProfile = $false
+$removedCache = $false
+
+if ($p -and (Test-Path $p)) {
+    $existing = [System.IO.File]::ReadAllText($p, [System.Text.Encoding]::UTF8).TrimStart([char]0xFEFF)
+    $sIdx = $existing.IndexOf($startMarker)
+    $eIdx = $existing.IndexOf($endMarker)
+    if ($sIdx -ge 0 -and $eIdx -gt $sIdx) {
+        $after = $eIdx + $endMarker.Length
+        if ($after -lt $existing.Length -and $existing[$after] -eq "` + "`r" + `") { $after++ }
+        if ($after -lt $existing.Length -and $existing[$after] -eq "` + "`n" + `") { $after++ }
+        $prefix = $existing.Substring(0, $sIdx)
+        $suffix = $existing.Substring($after)
+        if ($suffix -eq '') {
+            $prefix = $prefix.TrimEnd("` + "`r" + `", "` + "`n" + `")
+            if ($prefix -ne '') { $prefix += "` + "`r`n" + `" }
+        }
+        $next = $prefix + $suffix
+        if ($next -ne $existing) {
+            [System.IO.File]::WriteAllText($p, $next, $utf8Bom)
+            $removedProfile = $true
+        }
+    }
+}
+
+if ($cachePath -and (Test-Path $cachePath)) {
+    Remove-Item -Path $cachePath -Force
+    $removedCache = $true
+}
+
+Write-Output ("PROFILE=" + $removedProfile + ";CACHE=" + $removedCache)
+`
+	cmd := exec.Command(hostExe, "-NoProfile", "-Command", script)
+	cmd.Env = append(os.Environ(),
+		"GKIT_SETUP_PROFILE="+profilePath,
+		"GKIT_SETUP_CACHE="+cachePath,
+	)
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		return false, false, fmt.Errorf("powershell profile cleanup failed: %w (%s)", err, strings.TrimSpace(string(out)))
+	}
+	s := string(out)
+	return strings.Contains(s, "PROFILE=True"), strings.Contains(s, "CACHE=True"), nil
+}
+
+// ReadCacheMeta reads and parses CacheMeta from a cached init script file on disk.
+func ReadCacheMeta(cachePath string) (CacheMeta, bool, error) {
+	raw, err := os.ReadFile(cachePath)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return CacheMeta{}, false, nil
+		}
+		return CacheMeta{}, false, err
+	}
+	return ParseCacheMeta(string(raw)), true, nil
+}
+
+// RefreshResult summarizes one shell refreshed by RefreshInstalledShells.
+type RefreshResult struct {
+	Shell       string
+	ProfilePath string
+	CachePath   string
+	Updated     bool
+}
+
+// KnownShells returns all auto-managed shell names relevant to the current OS.
+func KnownShells() []string {
+	if runtime.GOOS == "windows" {
+		return []string{"powershell", "pwsh", "bash"}
+	}
+	if runtime.GOOS == "darwin" {
+		return []string{"zsh", "bash", "pwsh"}
+	}
+	return []string{"bash", "zsh", "pwsh"}
+}
+
+// RefreshInstalledShells re-generates every existing cached init script on the machine,
+// preserving each shell's previously saved InitOptions while updating to the current version.
+func RefreshInstalledShells(version string) ([]RefreshResult, error) {
+	seenCache := make(map[string]bool)
+	var results []RefreshResult
+	for _, sh := range KnownShells() {
+		profilePath, err := ProfilePath(sh)
+		if err != nil {
+			continue
+		}
+		cachePath, err := CacheScriptPath(sh, profilePath)
+		if err != nil {
+			continue
+		}
+		key := strings.ToLower(filepath.Clean(cachePath))
+		if seenCache[key] {
+			continue
+		}
+		meta, found, err := ReadCacheMeta(cachePath)
+		if err != nil || !found {
+			continue
+		}
+		seenCache[key] = true
+
+		opts := InitOptions{
+			WithG:     meta.WithG,
+			WithCamel: meta.WithCamel,
+			MenuTab:   meta.MenuTab,
+			Version:   version,
+		}
+		initScript, err := GenerateInit(sh, opts)
+		if err != nil {
+			return results, err
+		}
+		initLine, err := InitLine(sh, opts)
+		if err != nil {
+			return results, err
+		}
+		updated, err := SetupProfile(sh, profilePath, cachePath, initScript, initLine)
+		if err != nil {
+			return results, err
+		}
+		results = append(results, RefreshResult{
+			Shell:       sh,
+			ProfilePath: profilePath,
+			CachePath:   cachePath,
+			Updated:     updated,
+		})
+	}
+	return results, nil
 }

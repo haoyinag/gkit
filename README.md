@@ -68,8 +68,27 @@ gkit setup --with-g
 
 ### Upgrading
 
-- With `go install`: re-run `go install github.com/haoyinag/gkit/cmd/gkit@latest` and `gkit setup --with-g` to refresh the cached shell script.
-- With release binaries: replace the executable on your `PATH` with the newer release, re-run `gkit setup --with-g`, and restart your shell.
+- **Built-in self-upgrade (recommended for standalone / one-line installs)**:
+  ```bash
+  gkit upgrade --check   # check for a newer release without modifying anything
+  gkit upgrade           # download, verify SHA256, atomically replace, and refresh shell caches
+  ```
+  - If `gkit` was installed via **Homebrew**, **Scoop**, or **Winget**, `gkit upgrade` detects the managed path and prints the native package-manager command (`brew upgrade gkit`, `scoop update gkit`, or `winget upgrade haoyinag.gkit`) instead of overwriting it.
+- **Re-running one-line install scripts** also upgrades cleanly (with SHA256 verification and automatic `gkit setup --refresh` preserving your previous shell options).
+- **From source (`go install`)**: re-run `go install github.com/haoyinag/gkit/cmd/gkit@latest` and `gkit setup --refresh`.
+
+### Uninstalling
+
+- **Windows (PowerShell)**:
+  ```powershell
+  irm https://raw.githubusercontent.com/haoyinag/gkit/master/scripts/uninstall.ps1 | iex
+  ```
+- **macOS / Linux**:
+  ```bash
+  curl -fsSL https://raw.githubusercontent.com/haoyinag/gkit/master/scripts/uninstall.sh | sh
+  ```
+- **Package managers**: run `gkit setup --remove --all` first to cleanly remove shell profile hooks and cached init scripts, then uninstall via `brew uninstall gkit`, `scoop uninstall gkit`, or `winget uninstall haoyinag.gkit`.
+- Your custom commands (`commands.json`) are **preserved by default**; pass `--purge` (macOS/Linux) or `-Purge` (Windows) to remove them as well.
 
 ---
 
@@ -172,8 +191,10 @@ Core commands work directly (`gkit new`, `gkit change`, `gkit merge`, …), and 
 | `gkit path` | `gPath` | Print and copy current working directory path to system clipboard (no trailing newline). | None (`stdout` is the native OS path). |
 | `gkit list` | `gList` | Print all commands, aliases, argument routing, and examples. | None. |
 | `gkit menu` | `gMenu` | Open interactive command menu (great for CMD). | None. |
+| `gkit show [commit]` | `gShow` | Inspect a commit's changed file list and compact code diff (interactive picker when omitted). | `--files` for file list only, `--full` for complete diff, extra paths filter files. |
+| `gkit upgrade [--check]` | `gUpgrade` | Check or self-upgrade `gkit` with SHA256 verification and shell cache refresh. | Managed Homebrew/Scoop/Winget installs print native upgrade commands. |
 | `gkit cmd <subcmd>` | `gCmd` | Manage user-defined custom commands (`list`, `path`, `init`, `add`, `remove`). | Writes to user `commands.json` (`GKIT_CONFIG_DIR` override). |
-| `gkit doctor` | `gDoctor` | Check custom command conflicts, `PATH` plugins, and shell cache freshness. | Exits non-zero if config errors exist. |
+| `gkit doctor` | `gDoctor` | Check custom command conflicts, `PATH` duplicates, plugins, and shell cache version freshness. | Exits non-zero if config errors exist. |
 
 ---
 
@@ -191,6 +212,11 @@ gkit update --ff-only --verbose
 
 # Inspect your last 5 commits on the current branch
 gkit log 5
+
+# Inspect a commit's changed files & compact code preview (or omit hash for interactive picker)
+gkit show a1b2c3d
+gkit show a1b2c3d --files
+gkit show a1b2c3d README.md
 
 # Inspect Maya's last 8 commits
 gkit log maya 8

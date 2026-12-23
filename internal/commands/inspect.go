@@ -224,8 +224,30 @@ func Path(ctx *Context, _ []string) int {
 	return 0
 }
 
-// List implements `gkit list` using the shared command registry.
-func List(ctx *Context, _ []string) int {
+// List implements `gkit list [-v|--verbose] [--all] [filter]` using the shared command registry.
+func List(ctx *Context, args []string) int {
+	verbose := false
+	showAll := false
+	filter := ""
+
+	for _, arg := range args {
+		switch arg {
+		case "-v", "--verbose":
+			verbose = true
+			showAll = true
+		case "--all", "-a":
+			showAll = true
+		default:
+			if strings.HasPrefix(arg, "-") {
+				ctx.UI.Error("%s", i18n.Tf("Unknown flag %q for list (supported: -v/--verbose, --all).", "list 未知参数 %q（支持：-v/--verbose、--all）。", arg))
+				return 1
+			}
+			if filter == "" {
+				filter = strings.TrimSpace(arg)
+			}
+		}
+	}
+
 	heading, cmdColor, dim, reset := "", "", "", ""
 	if ctx.UI.ColorOut {
 		heading = "\x1b[1;36m"
@@ -239,16 +261,34 @@ func List(ctx *Context, _ []string) int {
 	argsLbl := i18n.T("Args:   ", "参数：")
 	exLbl := i18n.T("Example:", "示例：")
 
+	lowerFilter := strings.ToLower(filter)
+	matchedTotal := 0
+
 	for _, cat := range registry.Categories() {
+		catMatched := lowerFilter != "" && (strings.Contains(strings.ToLower(string(cat)), lowerFilter) ||
+			strings.Contains(strings.ToLower(registry.CategoryLabel(cat)), lowerFilter))
+
 		var catSpecs []registry.CommandSpec
 		for _, spec := range registry.Commands {
-			if spec.Category == cat {
-				catSpecs = append(catSpecs, spec)
+			if spec.Category != cat {
+				continue
 			}
+			// Hide internal shell-completion glue command in compact mode unless --all/-v or explicitly filtered.
+			if !showAll && lowerFilter == "" && spec.Name == "complete" {
+				continue
+			}
+			if lowerFilter != "" && !catMatched {
+				haystack := strings.ToLower(spec.Name + " " + spec.CamelAlias + " " + spec.Summary + " " + spec.SummaryZH + " " + string(spec.Source))
+				if !strings.Contains(haystack, lowerFilter) {
+					continue
+				}
+			}
+			catSpecs = append(catSpecs, spec)
 		}
 		if len(catSpecs) == 0 {
 			continue
 		}
+		matchedTotal += len(catSpecs)
 		fmt.Fprintf(ctx.UI.Out, "\n%s%s%s\n", heading, registry.CategoryLabel(cat), reset)
 		for _, spec := range catSpecs {
 			aliasPart := ""
@@ -264,11 +304,25 @@ func List(ctx *Context, _ []string) int {
 			case registry.SourcePlugin:
 				sourceBadge = " [plugin]"
 			}
-			fmt.Fprintf(ctx.UI.Out, "  %s%-28s%s %s%s\n", cmdColor, spec.Name+aliasPart, reset, spec.LocalizedSummary(), sourceBadge)
-			fmt.Fprintf(ctx.UI.Out, "    %s%s%s %s\n", dim, usageLbl, reset, spec.Usage)
-			fmt.Fprintf(ctx.UI.Out, "    %s%s%s %s\n", dim, argsLbl, reset, spec.LocalizedArgRouting())
-			fmt.Fprintf(ctx.UI.Out, "    %s%s%s %s\n", dim, exLbl, reset, spec.Example)
+			fmt.Fprintf(ctx.UI.Out, "  %s%-24s%s %s%s\n", cmdColor, spec.Name+aliasPart, reset, spec.LocalizedSummary(), sourceBadge)
+			if verbose {
+				fmt.Fprintf(ctx.UI.Out, "    %s%s%s %s\n", dim, usageLbl, reset, spec.Usage)
+				fmt.Fprintf(ctx.UI.Out, "    %s%s%s %s\n", dim, argsLbl, reset, spec.LocalizedArgRouting())
+				fmt.Fprintf(ctx.UI.Out, "    %s%s%s %s\n", dim, exLbl, reset, spec.Example)
+			}
 		}
+	}
+
+	if matchedTotal == 0 {
+		ctx.UI.Warn("%s", i18n.Tf("No commands matched %q. Run `gkit list` to see all commands.", "未找到匹配 %q 的命令，运行 `gkit list` 查看全部命令。", filter))
+		return 1
+	}
+
+	if !verbose {
+		fmt.Fprintf(ctx.UI.Out, "\n%s%s%s\n", dim,
+			i18n.T("Tip: `gkit list -v` for usage & examples | `gkit list <keyword>` to filter | `gkit help <cmd>` for details.",
+				"提示：`gkit list -v` 查看完整用法与示例 | `gkit list <关键词>` 按分类或名称过滤 | `gkit help <命令>` 查单条详情。"),
+			reset)
 	}
 	return 0
 }

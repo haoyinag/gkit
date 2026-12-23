@@ -570,7 +570,11 @@ func TestI18nChineseAndEnglish(t *testing.T) {
 	// English mode via GKIT_LANG=en
 	t.Setenv("GKIT_LANG", "en")
 	code, out, _ = env.run("", "list")
-	if code != 0 || !strings.Contains(out, "Branch") || !strings.Contains(out, "Usage:") {
+	if code != 0 || !strings.Contains(out, "Branch") || !strings.Contains(out, "Cross-platform Git Workflow CLI") {
 		t.Fatalf("expected English gkit list output, got code=%d out=%q", code, out)
+	}
+	code, out, _ = env.run("", "list", "-v")
+	if code != 0 || !strings.Contains(out, "Usage:") {
+		t.Fatalf("expected English verbose gkit list output, got code=%d out=%q", code, out)
 	}
 }

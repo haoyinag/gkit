@@ -68,8 +68,27 @@ gkit setup --with-g
 
 ### 升级
 
-- 使用 `go install`：重新执行 `go install github.com/haoyinag/gkit/cmd/gkit@latest`，再执行 `gkit setup --with-g` 刷新静态缓存脚本。
-- 使用预编译包：用新版本替换 `PATH` 中的可执行文件，执行 `gkit setup --with-g` 并重启终端即可。
+- **内建自更新（独立安装 / 一键脚本安装推荐）**：
+  ```bash
+  gkit upgrade --check   # 仅检查是否有新版本，不做任何修改
+  gkit upgrade           # 自动下载、SHA256 校验、原子替换并刷新已配置的 Shell 缓存
+  ```
+  - 若检测到当前二进制由 **Homebrew**、**Scoop** 或 **Winget** 托管安装，`gkit upgrade` 不会越权覆写，而是直接提示对应的包管理器升级命令（`brew upgrade gkit` / `scoop update gkit` / `winget upgrade haoyinag.gkit`）。
+- **重跑一键安装脚本**：同样支持平滑升级（自动 SHA256 校验，并通过 `gkit setup --refresh` 保留你原有的 `--with-g` / `--menu-tab` / `--no-camel` 选项）。
+- **源码安装（`go install`）**：重新执行 `go install github.com/haoyinag/gkit/cmd/gkit@latest`，再执行 `gkit setup --refresh` 刷新缓存。
+
+### 卸载
+
+- **Windows（PowerShell）**：
+  ```powershell
+  irm https://raw.githubusercontent.com/haoyinag/gkit/master/scripts/uninstall.ps1 | iex
+  ```
+- **macOS / Linux**：
+  ```bash
+  curl -fsSL https://raw.githubusercontent.com/haoyinag/gkit/master/scripts/uninstall.sh | sh
+  ```
+- **包管理器渠道**：建议先执行 `gkit setup --remove --all` 清理所有 Shell 配置文件围栏块与静态缓存脚本，再执行 `brew uninstall gkit` / `scoop uninstall gkit` / `winget uninstall haoyinag.gkit`。
+- 卸载过程**默认保留**用户自定义命令 `commands.json`；如需彻底清除配置目录，可传入 `--purge`（macOS/Linux）或 `-Purge`（Windows）。
 
 ---
 
@@ -172,8 +191,10 @@ gkit init powershell --with-g | Out-String | Invoke-Expression
 | `gkit path` | `gPath` | 输出当前工作目录原生路径并复制到系统剪贴板（不带尾部换行）。 | 无参数（`stdout` 输出原生 OS 路径）。 |
 | `gkit list` | `gList` | 展示全部命令目录、兼容别名、参数流向与使用示例。 | 无参数。 |
 | `gkit menu` | `gMenu` | 打开交互式命令菜单（适合 CMD 或任意终端）。 | 无参数。 |
+| `gkit show [commit]` | `gShow` | 查看某次提交的变更文件清单与代码改动概览（无参交互点选提交）。 | `--files` 仅看文件清单，`--full` 看完整 diff，附加路径仅看指定文件。 |
+| `gkit upgrade [--check]` | `gUpgrade` | 检查或自更新 `gkit`（含 SHA256 校验与自动刷新 Shell 缓存）。 | 包管理器托管安装时自动提示对应原生升级命令。 |
 | `gkit cmd <subcmd>` | `gCmd` | 管理用户自定义命令（`list`、`path`、`init`、`add`、`remove`）。 | 读写用户级 `commands.json`（支持 `GKIT_CONFIG_DIR` 覆盖）。 |
-| `gkit doctor` | `gDoctor` | 体检自定义命令冲突、`PATH` 插件与 Shell 静态缓存新鲜度。 | 若存在配置错误返回非零退出码。 |
+| `gkit doctor` | `gDoctor` | 体检自定义命令冲突、`PATH` 多版本副本、插件与 Shell 静态缓存版本新鲜度。 | 若存在配置错误返回非零退出码。 |
 
 ---
 
@@ -191,6 +212,11 @@ gkit update --ff-only --verbose
 
 # 查看自己在当前分支的最近 5 条提交
 gkit log 5
+
+# 查看某次提交的文件清单与代码改动概览（不传 hash 则弹出交互式提交选择器）
+gkit show a1b2c3d
+gkit show a1b2c3d --files
+gkit show a1b2c3d README.md
 
 # 查看 maya 在当前分支的最近 8 条提交
 gkit log maya 8

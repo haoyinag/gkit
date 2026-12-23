@@ -45,7 +45,7 @@ func runCmd(ctx *commands.Context, st *custom.State, args []string) int {
 			return 1
 		}
 		ctx.UI.OK("%s", i18n.Tf("Created starter config at %s.", "已生成示例配置文件：%s。", st.ConfigPath))
-		ctx.UI.Info("%s", i18n.T("Run `gkit setup --with-g` to refresh shell completions and aliases.", "请运行 `gkit setup --with-g` 刷新 Shell 补全与别名缓存。"))
+		autoRefreshAfterCmdChange(ctx)
 		return 0
 
 	case "list":
@@ -207,7 +207,7 @@ func runCmdAdd(ctx *commands.Context, st *custom.State, args []string) int {
 		}
 	}
 	ctx.UI.OK("%s", i18n.Tf("Saved custom command %q to %s.", "已保存自定义命令 %q 到 %s。", name, st.ConfigPath))
-	ctx.UI.Info("%s", i18n.T("Run `gkit setup --with-g` to refresh shell completions and camelCase wrappers.", "请运行 `gkit setup --with-g` 刷新 Shell 补全与小驼峰包装函数。"))
+	autoRefreshAfterCmdChange(ctx)
 	return 0
 }
 
@@ -243,15 +243,36 @@ func runCmdRemove(ctx *commands.Context, st *custom.State, args []string) int {
 		return 1
 	}
 	ctx.UI.OK("%s", i18n.Tf("Removed custom command %q from %s.", "已从 %s 移除自定义命令 %q。", st.ConfigPath, matchedKey))
-	ctx.UI.Info("%s", i18n.T("Run `gkit setup --with-g` to refresh shell completions.", "请运行 `gkit setup --with-g` 刷新 Shell 补全缓存。"))
+	autoRefreshAfterCmdChange(ctx)
 	return 0
+}
+
+func autoRefreshAfterCmdChange(ctx *commands.Context) {
+	// Reload custom specs into registry before regenerating cached shell scripts.
+	reloaded := custom.LoadAll()
+	registry.ApplyCustom(reloaded.Specs)
+	results, err := shell.RefreshInstalledShells(Version)
+	if err != nil {
+		ctx.UI.Warn("%s", i18n.Tf("Could not auto-refresh shell cache (%v). Run `gkit setup --refresh` manually.", "自动刷新 Shell 缓存失败（%v），请手动运行 `gkit setup --refresh`。", err))
+		return
+	}
+	refreshed := 0
+	for _, r := range results {
+		if r.Updated {
+			refreshed++
+		}
+	}
+	if refreshed > 0 {
+		ctx.UI.Info("%s", i18n.Tf("Auto-refreshed %d shell cache(s). Restart your terminal to activate new aliases.", "已自动刷新 %d 个 Shell 缓存，重启终端即可生效新命令与补全。", refreshed))
+	}
 }
 
 func runDoctor(ctx *commands.Context, st *custom.State) int {
 	exePath, _ := os.Executable()
 	fmt.Fprintf(ctx.UI.Out, "gkit version: %s\n", Version)
 	if exePath != "" {
-		fmt.Fprintf(ctx.UI.Out, "executable:   %s\n", exePath)
+		src := commands.DetectInstallSource(exePath)
+		fmt.Fprintf(ctx.UI.Out, "executable:   %s (%s)\n", exePath, src)
 	}
 	fmt.Fprintf(ctx.UI.Out, "locale:       %s\n", i18n.Current())
 	fmt.Fprintf(ctx.UI.Out, "config path:  %s", st.ConfigPath)
@@ -263,7 +284,14 @@ func runDoctor(ctx *commands.Context, st *custom.State) int {
 	fmt.Fprintf(ctx.UI.Out, "commands:     %d built-in, %d custom/override, %d PATH plugins\n",
 		len(registry.BuiltinCommands), len(st.Commands), len(st.Plugins))
 
-	// Check shell cache freshness against commands.json.
+	// Check PATH for duplicate gkit binaries that could shadow upgrades.
+	allExes := commands.FindAllExecutablesInPATH()
+	if len(allExes) > 1 {
+		fmt.Fprintf(ctx.UI.Out, "PATH copies:  %d found (%s)\n", len(allExes), strings.Join(allExes, ", "))
+		ctx.UI.Warn("%s", i18n.Tf("Multiple gkit binaries found on PATH; %s takes precedence. Remove unused copies to avoid stale versions.", "检测到 PATH 中存在多个 gkit 副本，当前优先命中 %s；建议清理多余副本避免版本冲突。", allExes[0]))
+	}
+
+	// Check shell cache freshness against both gkit binary version and commands.json.
 	shellName := shell.DetectShell()
 	if profilePath, err := shell.ProfilePath(shellName); err == nil {
 		if cachePath, err := shell.CacheScriptPath(shellName, profilePath); err == nil {
@@ -272,9 +300,16 @@ func runDoctor(ctx *commands.Context, st *custom.State) int {
 				fmt.Fprintf(ctx.UI.Out, "shell cache:  %s (missing; run `gkit setup --with-g`)\n", cachePath)
 			} else {
 				status := "up to date"
-				if st.ConfigFound {
+				if meta, found, _ := shell.ReadCacheMeta(cachePath); found {
+					if !meta.HasHeader {
+						status = "stale (legacy cache without version header; run `gkit setup --refresh`)"
+					} else if meta.Version != "" && meta.Version != Version {
+						status = fmt.Sprintf("stale (cached for %s, current is %s; run `gkit setup --refresh`)", meta.Version, Version)
+					}
+				}
+				if status == "up to date" && st.ConfigFound {
 					if cfgInfo, cfgErr := os.Stat(st.ConfigPath); cfgErr == nil && cfgInfo.ModTime().After(cacheInfo.ModTime()) {
-						status = "stale (older than commands.json; run `gkit setup --with-g`)"
+						status = "stale (older than commands.json; run `gkit setup --refresh`)"
 					}
 				}
 				fmt.Fprintf(ctx.UI.Out, "shell cache:  %s (%s)\n", cachePath, status)
