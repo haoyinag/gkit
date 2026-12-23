@@ -112,6 +112,17 @@ var Commands = []CommandSpec{
 		Example:      "gkit base",
 	},
 	{
+		Name:         "latest",
+		CamelAlias:   "gLatest",
+		Category:     CategoryBranch,
+		Usage:        "gkit latest [prefix] [-q|--name] [-n N|--all] [--local] [--fetch] [--by semver|time] [--pattern P]",
+		Summary:      "Discover the latest version/release branches (semver-sorted, supports .gkit.json)",
+		SummaryZH:    "查询最新版本分支（语义版本排序，支持 release/dev 过滤与 .gkit.json）",
+		ArgRouting:   "Optional prefix (e.g. dev, release); -q prints only the top branch name to stdout.",
+		ArgRoutingZH: "可选轨道前缀（如 dev、release）；-q 仅输出最新分支名到 stdout。",
+		Example:      "gkit latest dev",
+	},
+	{
 		Name:             "new",
 		CamelAlias:       "gNew",
 		Category:         CategoryBranch,

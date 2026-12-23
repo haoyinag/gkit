@@ -31,6 +31,13 @@ func Merge(ctx *Context, args []string) int {
 		}
 		target = base
 		ctx.UI.Info("Using base branch from gkit base: %s", target)
+	} else if resolved, expanded, err := ResolveLatestRef(ctx, target, false); expanded {
+		if err != nil {
+			ctx.UI.Error("%s.", err.Error())
+			return gitx.ExitCode(err)
+		}
+		ctx.UI.Info("%s", i18n.Tf("Resolved %s -> %s", "已解析 %s -> %s", target, resolved))
+		target = resolved
 	}
 
 	action := "merge"

@@ -139,7 +139,8 @@ gkit init powershell --with-g | Out-String | Invoke-Expression
 | `gkit current` | `gCurrent` | 输出当前分支名到 `stdout`；处于 detached HEAD 时返回非零退出码。 | 无参数（`stdout` 仅输出分支名）。 |
 | `gkit branch [args...]` | `gBranch` | 查看或管理分支（透传 `git branch`）。 | 所有参数原样透传给 `git branch`。 |
 | `gkit base` | `gBase` | 输出 `branch.<current>.base`，缺失时从 `HEAD` reflog 推断；未知时返回非零退出码。 | 无参数（`stdout` 仅输出基线分支名）。 |
-| `gkit new <branch> [base] [--offline]` | `gNew` | 确认并创建分支、记录基线、自动归档单条本地引用路径冲突至 `archive/<old>`，并可选推送。 | 仅读取 `<branch>`、可选 `[base]` 与 `--offline`（跳过 `origin` 检查与推送）。 |
+| `gkit latest [prefix] [flags]` | `gLatest` | 实时探测并按语义版本号排序查询最新版本分支（`release/*`、`dev/v*` 等），支持多轨道标记与仓库级 `.gkit.json`。 | 可选轨道前缀（如 `dev`、`release`）；`-q` 仅输出最新分支名到 `stdout`；`new`/`change`/`merge` 支持 `@latest` 与 `@latest:<prefix>`。 |
+| `gkit new <branch> [base] [--offline]` | `gNew` | 确认并创建分支、记录基线、自动归档单条本地引用路径冲突至 `archive/<old>`，并可选推送。 | 仅读取 `<branch>`、可选 `[base]`（支持 `@latest`）与 `--offline`（跳过 `origin` 检查与推送）。 |
 | `gkit change [branch]` | `gChange` | 切换本地分支、自动跟踪 `origin` 远端分支、无参打开本地分支交互选择器，或将 `-b` 转交 `new`。 | `-b` 将后续参数转交给 `new`。 |
 | `gkit local <branch>` | `gLocal` | 基于当前 `HEAD` 创建并切换本地分支，不访问 `origin`。 | 仅读取 `<branch>`。 |
 | `gkit del [branch]` | `gDel` | 删除本地分支（无参打开选择器，支持 `-D` 强删兜底），并可选删除 `origin/<branch>`。 | 分支名可选；强删或删远端分支前均会二次确认。 |
@@ -202,6 +203,37 @@ gkit pick -c
    ```bash
    git config --global gkit.log.author "Alex Rivera"
    ```
+
+## 版本分支自动发现与 `@latest` 联动（`v0.3.0`）
+
+在拥有大量个人分支与版本分支（如 `release/v3.11.0`、`dev/v3.12.0`、`feature/alex/...`、`bugfix/maya/...`）的企业团队仓库中，`gkit latest`（`gLatest`）通过 `git ls-remote` 实时无副作用探测远端分支，按自然版本号（SemVer）排序并自动过滤个人/临时分支：
+
+```bash
+# 展示 Top 5 版本分支（含最新版本、多轨道最新与最近活跃提示）
+gkit latest
+
+# 按轨道过滤（dev / release），或加 -q 仅输出最新分支名供脚本复用
+gkit latest dev
+gkit latest release -q
+
+# 直接在 new / change / merge 中使用 @latest 或 @latest:<prefix>
+gkit new feature/alex/billing-v2 @latest
+gkit change @latest:release
+gkit merge @latest:dev
+```
+
+团队可在仓库根目录提交可选的 `.gkit.json` 共享匹配规则：
+
+```json
+{
+  "latest": {
+    "patterns": ["release/{ver}", "dev/{ver}"],
+    "exclude": ["release/archive/*"],
+    "sort": "semver",
+    "limit": 5
+  }
+}
+```
 
 ## 自定义命令、受控覆盖与插件扩展（`v0.2.0`）
 

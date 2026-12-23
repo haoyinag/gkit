@@ -126,6 +126,10 @@ func (r *Runner) IsWorkTree() bool {
 	return err == nil && out == "true"
 }
 
+func (r *Runner) TopLevel() (string, error) {
+	return r.Capture("rev-parse", "--show-toplevel")
+}
+
 func (r *Runner) CurrentBranch() (string, error) {
 	return r.Capture("branch", "--show-current")
 }
@@ -241,4 +245,80 @@ func (r *Runner) ReflogSubjects() ([]string, error) {
 
 func (r *Runner) RevParseCommit(ref string) (string, error) {
 	return r.Capture("rev-parse", "--verify", "--end-of-options", ref+"^{commit}")
+}
+
+// RefMeta holds lightweight commit metadata for a Git ref.
+type RefMeta struct {
+	CommitterUnix int64
+	RelDate       string
+	Subject       string
+}
+
+// RemoteBranches queries the remote via `git ls-remote --heads <remote>` without mutating local refs.
+func (r *Runner) RemoteBranches(remote string) ([]string, error) {
+	if strings.TrimSpace(remote) == "" {
+		remote = "origin"
+	}
+	lines, err := r.CaptureLines("ls-remote", "--heads", remote)
+	if err != nil {
+		return nil, err
+	}
+	const refPrefix = "refs/heads/"
+	branches := make([]string, 0, len(lines))
+	for _, line := range lines {
+		parts := strings.SplitN(line, "\t", 2)
+		if len(parts) != 2 {
+			continue
+		}
+		ref := strings.TrimSpace(parts[1])
+		if strings.HasPrefix(ref, refPrefix) {
+			name := strings.TrimPrefix(ref, refPrefix)
+			if name != "" {
+				branches = append(branches, name)
+			}
+		}
+	}
+	return branches, nil
+}
+
+// RefMetas returns commit metadata keyed by branch name under the given ref prefix
+// (e.g. "refs/heads/" with lstrip=2, or "refs/remotes/origin/" with lstrip=3).
+func (r *Runner) RefMetas(refPrefix string, lstrip int) (map[string]RefMeta, error) {
+	format := "%(refname:lstrip=2)%09%(committerdate:unix)%09%(committerdate:relative)%09%(subject)"
+	if lstrip == 3 {
+		format = "%(refname:lstrip=3)%09%(committerdate:unix)%09%(committerdate:relative)%09%(subject)"
+	}
+	lines, err := r.CaptureLines("for-each-ref", "--format="+format, refPrefix)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string]RefMeta, len(lines))
+	for _, line := range lines {
+		parts := strings.SplitN(line, "\t", 4)
+		if len(parts) < 2 {
+			continue
+		}
+		name := strings.TrimSpace(parts[0])
+		if name == "" || name == "HEAD" {
+			continue
+		}
+		var ts int64
+		for _, ch := range strings.TrimSpace(parts[1]) {
+			if ch >= '0' && ch <= '9' {
+				ts = ts*10 + int64(ch-'0')
+			} else {
+				ts = 0
+				break
+			}
+		}
+		meta := RefMeta{CommitterUnix: ts}
+		if len(parts) >= 3 {
+			meta.RelDate = strings.TrimSpace(parts[2])
+		}
+		if len(parts) >= 4 {
+			meta.Subject = strings.TrimSpace(parts[3])
+		}
+		out[name] = meta
+	}
+	return out, nil
 }

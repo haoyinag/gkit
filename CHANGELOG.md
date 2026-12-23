@@ -5,6 +5,16 @@ All notable changes to `gkit` will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.3.0] - 2026-12-23
+
+### Added
+- **Version branch discovery (`gkit latest` / `gLatest`)**:
+  - Real-time, zero-side-effect remote probing via `git ls-remote --heads` (with `--local`/`--offline` fallback and optional `--fetch`), pure Go SemVer/natural version sorting (`v3.12.0 > v3.9.0`, stable > `rc` > `beta` > `alpha`, `hotfix`/`sp` > stable), and strict 2-segment version matching to exclude personal branches (`feature/*`, `bugfix/*`, `dev/<user>/<task>`, `backup/*`, etc.).
+  - Multi-track display (`release` vs `dev` latest badges), most-recently-active divergence warning, track prefix filtering (`gkit latest dev`, `gkit latest release`), `--by semver|time`, `-n`/`--all`, and clean single-line script mode (`-q`/`--name`).
+  - Optional repository-level `.gkit.json` (`latest.patterns` with `{ver}` placeholder, `exclude`, `remote`, `sort`, `limit`) and `git config gkit.latest.*` overrides.
+- **Workflow ref expansion (`@latest` and `@latest:<prefix>`)**:
+  - Supported in `gkit new <branch> @latest`, `gkit change @latest:release`, and `gkit merge @latest:dev` (automatically fetches remote-only base branches and records `branch.<name>.base`).
+
 ## [0.2.1] - 2026-12-23
 
 ### Added

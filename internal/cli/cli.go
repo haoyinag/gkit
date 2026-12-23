@@ -101,6 +101,8 @@ func Run(ctx *commands.Context, args []string) int {
 		return commands.Branch(ctx, rest)
 	case "base":
 		return commands.Base(ctx, rest)
+	case "latest":
+		return commands.Latest(ctx, rest)
 	case "new":
 		return commands.New(ctx, rest)
 	case "change":

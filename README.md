@@ -139,7 +139,8 @@ Core commands work directly (`gkit new`, `gkit change`, `gkit merge`, …), and 
 | `gkit current` | `gCurrent` | Print the current branch name cleanly to `stdout`. Exits non-zero on detached HEAD. | None (`stdout` is strictly the branch name). |
 | `gkit branch [args...]` | `gBranch` | List or manage branches (`git branch`). | All args pass verbatim to `git branch`. |
 | `gkit base` | `gBase` | Print `branch.<current>.base`, or infer from `HEAD` reflog. Exits non-zero if unknown. | None (`stdout` is strictly the branch name). |
-| `gkit new <branch> [base] [--offline]` | `gNew` | Confirm and create branch, record base, handle single local ref-path conflict by archiving to `archive/<old>`, optionally push. | Reads `<branch>`, optional `[base]`, and `--offline` (skips `origin` check/push). |
+| `gkit latest [prefix] [flags]` | `gLatest` | Discover the latest version branches (`release/*`, `dev/v*`, etc.) via SemVer sorting, multi-track badges, and `.gkit.json`. | Optional prefix (`dev`, `release`); `-q` prints only the top branch name to `stdout`; `@latest` / `@latest:<prefix>` works in `new`, `change`, and `merge`. |
+| `gkit new <branch> [base] [--offline]` | `gNew` | Confirm and create branch, record base, handle single local ref-path conflict by archiving to `archive/<old>`, optionally push. | Reads `<branch>`, optional `[base]` (supports `@latest`), and `--offline` (skips `origin` check/push). |
 | `gkit change [branch]` | `gChange` | Switch local branch, track from `origin`, open interactive local picker when omitted, or delegate `-b` to `new`. | `-b` forwards remaining args to `new`. |
 | `gkit local <branch>` | `gLocal` | Create and switch to a local branch from `HEAD` without querying `origin`. | Reads `<branch>` only. |
 | `gkit del [branch]` | `gDel` | Delete a local branch (interactive picker if omitted, `-D` fallback) and optionally delete `origin/<branch>`. | Optional branch name; prompts before force-delete or remote deletion. |
@@ -202,6 +203,37 @@ If you are migrating from personal `gNew` / `gMerge` / `gLog` Bash functions:
    ```bash
    git config --global gkit.log.author "Alex Rivera"
    ```
+
+## Latest Version Branch Discovery (`v0.3.0`)
+
+In enterprise repos with dozens of personal and version branches (`release/v3.11.0`, `dev/v3.12.0`, `feature/alex/...`, `bugfix/maya/...`), `gkit latest` (`gLatest`) queries `origin` in real time without mutating local refs, applies SemVer/natural sorting, and filters out personal 3-segment branches automatically:
+
+```bash
+# Show Top 5 version branches with latest & active badges
+gkit latest
+
+# Filter by track (dev or release), or output only the top branch name for scripts
+gkit latest dev
+gkit latest release -q
+
+# Branch off, switch to, or merge directly using @latest / @latest:<prefix>
+gkit new feature/alex/billing-v2 @latest
+gkit change @latest:release
+gkit merge @latest:dev
+```
+
+Teams can commit an optional `.gkit.json` at the repo root to share custom matching rules:
+
+```json
+{
+  "latest": {
+    "patterns": ["release/{ver}", "dev/{ver}"],
+    "exclude": ["release/archive/*"],
+    "sort": "semver",
+    "limit": 5
+  }
+}
+```
 
 ## Custom Commands, Overrides & Plugins (`v0.2.0`)
 

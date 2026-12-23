@@ -82,6 +82,15 @@ func New(ctx *Context, args []string) int {
 		localOnly = true
 	}
 
+	if resolved, expanded, err := ResolveLatestRef(ctx, base, localOnly); expanded {
+		if err != nil {
+			ctx.UI.Error("%s.", err.Error())
+			return gitx.ExitCode(err)
+		}
+		ctx.UI.Info("%s", i18n.Tf("Resolved %s -> %s", "已解析 %s -> %s", base, resolved))
+		base = resolved
+	}
+
 	if !localOnly {
 		existsRemote, status, err := ctx.Git.RemoteBranchExists(branch)
 		if existsRemote {
@@ -94,8 +103,21 @@ func New(ctx *Context, args []string) int {
 		}
 	}
 
-	ctx.UI.Info("Create branch %s -> %s", base, branch)
 	startPoint := base
+	if !ctx.Git.LocalBranchExists(base) && !localOnly {
+		if _, err := ctx.Git.RevParseCommit(base); err != nil {
+			existsBaseRemote, _, _ := ctx.Git.RemoteBranchExists(base)
+			if existsBaseRemote {
+				refspec := "refs/heads/" + base + ":refs/remotes/origin/" + base
+				if code := ctx.RunStepNoInput("Fetch origin/"+base, "fetch", "origin", refspec); code != 0 {
+					return code
+				}
+				startPoint = "origin/" + base
+			}
+		}
+	}
+
+	ctx.UI.Info("Create branch %s -> %s", base, branch)
 
 	if len(conflicts) == 1 {
 		existing := conflicts[0]
@@ -217,6 +239,14 @@ func Change(ctx *Context, args []string) int {
 	}
 
 	branch := args[0]
+	if resolved, expanded, err := ResolveLatestRef(ctx, branch, false); expanded {
+		if err != nil {
+			ctx.UI.Error("%s.", err.Error())
+			return gitx.ExitCode(err)
+		}
+		ctx.UI.Info("%s", i18n.Tf("Resolved %s -> %s", "已解析 %s -> %s", branch, resolved))
+		branch = resolved
+	}
 	if err := ctx.Git.CheckRefFormat(branch); err != nil {
 		ctx.UI.Error("Invalid branch name: %s.", branch)
 		return gitx.ExitCode(err)
