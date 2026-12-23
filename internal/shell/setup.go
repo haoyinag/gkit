@@ -433,7 +433,20 @@ Write-Output ("PROFILE=" + $removedProfile + ";CACHE=" + $removedCache)
 }
 
 // ReadCacheMeta reads and parses CacheMeta from a cached init script file on disk.
+// On Windows, reading `.ps1` files is delegated to the host PowerShell process so enterprise DLP
+// transparent encryption does not return ciphertext to an unsigned gkit.exe binary.
 func ReadCacheMeta(cachePath string) (CacheMeta, bool, error) {
+	if _, err := os.Stat(cachePath); err != nil {
+		if os.IsNotExist(err) {
+			return CacheMeta{}, false, nil
+		}
+		return CacheMeta{}, false, err
+	}
+	if runtime.GOOS == "windows" && strings.EqualFold(filepath.Ext(cachePath), ".ps1") {
+		if content, err := readPowerShellFileViaHost(cachePath); err == nil && content != "" {
+			return ParseCacheMeta(content), true, nil
+		}
+	}
 	raw, err := os.ReadFile(cachePath)
 	if err != nil {
 		if os.IsNotExist(err) {
@@ -442,6 +455,31 @@ func ReadCacheMeta(cachePath string) (CacheMeta, bool, error) {
 		return CacheMeta{}, false, err
 	}
 	return ParseCacheMeta(string(raw)), true, nil
+}
+
+func readPowerShellFileViaHost(path string) (string, error) {
+	hostExe := "powershell"
+	if strings.Contains(strings.ToLower(path), `\documents\powershell\`) {
+		hostExe = powerShellHostExe("pwsh")
+	}
+	script := `
+$ErrorActionPreference = 'Stop'
+$p = $env:GKIT_READ_PATH
+if (-not (Test-Path $p)) { exit 0 }
+$text = [System.IO.File]::ReadAllText($p, [System.Text.Encoding]::UTF8)
+[Console]::Out.Write([Convert]::ToBase64String([System.Text.Encoding]::UTF8.GetBytes($text)))
+`
+	cmd := exec.Command(hostExe, "-NoProfile", "-Command", script)
+	cmd.Env = append(os.Environ(), "GKIT_READ_PATH="+path)
+	out, err := cmd.Output()
+	if err != nil {
+		return "", err
+	}
+	decoded, err := base64.StdEncoding.DecodeString(strings.TrimSpace(string(out)))
+	if err != nil {
+		return "", err
+	}
+	return string(decoded), nil
 }
 
 // RefreshResult summarizes one shell refreshed by RefreshInstalledShells.

@@ -66,6 +66,13 @@ func ParseCacheMeta(content string) CacheMeta {
 	}
 
 	// Fallback inference for legacy cache scripts generated before v0.4.0.
+	// If content does not look like a readable gkit script (e.g. encrypted), keep safe defaults (WithCamel=true).
+	if !strings.Contains(trimmed, "gkit") {
+		return CacheMeta{
+			HasHeader: false,
+			WithCamel: true,
+		}
+	}
 	return CacheMeta{
 		HasHeader: false,
 		WithG:     strings.Contains(trimmed, "g() { gkit") || strings.Contains(trimmed, "function g { gkit"),

@@ -5,6 +5,12 @@ All notable changes to `gkit` will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.1] - 2026-12-23
+
+### Fixed
+- **Windows DLP-safe `.ps1` cache reading**: Delegated reading PowerShell cache metadata (`gkit-init.ps1`) in `ReadCacheMeta` to the host `powershell`/`pwsh` process (matching the host-delegated write path), preventing enterprise DLP transparent encryption from causing `gkit setup --refresh` to drop `gXxxx`/`--with-g`/`--menu-tab` options or `gkit doctor` to misreport `stale`.
+- **Safe fallback for unreadable cache headers**: `ParseCacheMeta` now preserves `WithCamel=true` when cache content is unreadable instead of disabling camelCase aliases.
+
 ## [0.4.0] - 2026-12-23
 
 ### Added
