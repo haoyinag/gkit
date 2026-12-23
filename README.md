@@ -51,7 +51,7 @@ go install github.com/haoyinag/gkit/cmd/gkit@latest
 gkit setup --with-g
 ```
 
-### Prebuilt Binaries & Scoop
+### Prebuilt Binaries & Package Managers
 
 - Download the archive for your OS and architecture from [GitHub Releases](https://github.com/haoyinag/gkit/releases) and place `gkit` (or `gkit.exe`) on your `PATH`.
 - Windows [Scoop](https://scoop.sh/) manifest ([packaging/scoop/gkit.json](./packaging/scoop/gkit.json)):
@@ -59,6 +59,7 @@ gkit setup --with-g
   scoop install https://raw.githubusercontent.com/haoyinag/gkit/master/packaging/scoop/gkit.json
   gkit setup --with-g
   ```
+- **Homebrew Formula & Winget manifests** are maintained in-repo at [packaging/homebrew/gkit.rb](./packaging/homebrew/gkit.rb) (for `haoyinag/homebrew-tap`) and [packaging/winget/](./packaging/winget/) (for `microsoft/winget-pkgs`).
 
 ### Upgrading
 

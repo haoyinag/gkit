@@ -34,5 +34,7 @@ This document describes the standard release checklist for `gkit` maintainers.
    ```
 2. `.github/workflows/release.yml` runs GoReleaser automatically and publishes archives + `checksums.txt` to [GitHub Releases](https://github.com/haoyinag/gkit/releases).
 3. **Post-Release Package Manifests**:
-   - Update `packaging/scoop/gkit.json` with the new `version`, archive URLs, and SHA256 hashes from the published `checksums.txt`.
+   - **Scoop**: Update `packaging/scoop/gkit.json` with the new `version`, Windows archive URLs, and SHA256 hashes from `checksums.txt`.
+   - **Homebrew Formula**: Update `packaging/homebrew/gkit.rb` (macOS + Linux `arm64`/`amd64` URLs and SHA256 hashes), then copy it to `Formula/gkit.rb` in the external `haoyinag/homebrew-tap` repository so users can run `brew install haoyinag/tap/gkit`.
+   - **Winget**: Copy/update `packaging/winget/manifests/h/haoyinag/gkit/<version>/` (version, locale, installer YAML + uppercase SHA256 hashes), validate with `winget validate --manifest packaging/winget/manifests/h/haoyinag/gkit/<version>`, and submit a PR to `microsoft/winget-pkgs` for `winget install haoyinag.gkit`.
    - Verify the GitHub Pages site ([https://haoyinag.github.io/gkit/](https://haoyinag.github.io/gkit/)) if `docs/` was updated.

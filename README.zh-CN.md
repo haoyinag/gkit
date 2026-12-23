@@ -51,7 +51,7 @@ go install github.com/haoyinag/gkit/cmd/gkit@latest
 gkit setup --with-g
 ```
 
-### 预编译二进制包与 Scoop
+### 预编译二进制包与包管理器
 
 - 前往 [GitHub Releases](https://github.com/haoyinag/gkit/releases) 下载对应操作系统和架构的压缩包，将 `gkit`（或 `gkit.exe`）放入 `PATH` 目录即可。
 - Windows [Scoop](https://scoop.sh/) 清单（[packaging/scoop/gkit.json](./packaging/scoop/gkit.json)）：
@@ -59,6 +59,7 @@ gkit setup --with-g
   scoop install https://raw.githubusercontent.com/haoyinag/gkit/master/packaging/scoop/gkit.json
   gkit setup --with-g
   ```
+- **Homebrew Formula 与 Winget 清单**已在仓库内就绪：[packaging/homebrew/gkit.rb](./packaging/homebrew/gkit.rb)（用于 `haoyinag/homebrew-tap`）与 [packaging/winget/](./packaging/winget/)（用于提交 `microsoft/winget-pkgs`）。
 
 ### 升级
 

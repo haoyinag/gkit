@@ -26,7 +26,7 @@
 - [ ] **更多组合工作流（按需评估）**：
   - `gRename`：一键重命名本地分支、远端分支并同步迁移 `branch.<name>.base` 配置。
   - 可选分支前缀约定（如 `git config gkit.branch.prefix`）。
-- [ ] **更多包管理器分发**：评估 Homebrew Tap（macOS/Linux）与 Winget（Windows）清单发布。
+- [x] **更多包管理器分发清单（仓库内已就绪）**：已补齐 Scoop（`packaging/scoop/gkit.json`）、Homebrew Formula（`packaging/homebrew/gkit.rb`）与 Winget 多文件清单（`packaging/winget/`）；外部发布仅需同步至 `haoyinag/homebrew-tap` 与提 PR 至 `microsoft/winget-pkgs`。
 
 ---
 
