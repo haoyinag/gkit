@@ -59,7 +59,12 @@ gkit setup --with-g
   scoop install https://raw.githubusercontent.com/haoyinag/gkit/master/packaging/scoop/gkit.json
   gkit setup --with-g
   ```
-- **Homebrew Formula 与 Winget 清单**已在仓库内就绪：[packaging/homebrew/gkit.rb](./packaging/homebrew/gkit.rb)（用于 `haoyinag/homebrew-tap`）与 [packaging/winget/](./packaging/winget/)（用于提交 `microsoft/winget-pkgs`）。
+- **Homebrew（macOS / Linux）**：
+  ```bash
+  brew install haoyinag/tap/gkit
+  gkit setup --with-g
+  ```
+- **Winget（Windows）**：官方清单已提交至 `microsoft/winget-pkgs`（[PR #515149](https://github.com/microsoft/winget-pkgs/pull/515149)，源码见 [packaging/winget/](./packaging/winget/)）。
 
 ### 升级
 
