@@ -106,14 +106,14 @@ func Log(ctx *Context, args []string) int {
 		}
 	}
 
-	author := ""
+	var authors []string
 	count := 10
 	explicitAuthor := false
 
 	switch len(positional) {
 	case 0:
 		if !allAuthors {
-			author = defaultLogAuthor(ctx)
+			authors = defaultLogAuthors(ctx)
 		}
 	case 1:
 		if strings.EqualFold(positional[0], "all") {
@@ -121,10 +121,10 @@ func Log(ctx *Context, args []string) int {
 		} else if n, err := parsePositiveInt(positional[0]); err == nil {
 			count = n
 			if !allAuthors {
-				author = defaultLogAuthor(ctx)
+				authors = defaultLogAuthors(ctx)
 			}
 		} else {
-			author = positional[0]
+			authors = []string{positional[0]}
 			explicitAuthor = true
 			allAuthors = false
 		}
@@ -132,7 +132,7 @@ func Log(ctx *Context, args []string) int {
 		if strings.EqualFold(positional[0], "all") {
 			allAuthors = true
 		} else {
-			author = positional[0]
+			authors = []string{positional[0]}
 			explicitAuthor = true
 			allAuthors = false
 		}
@@ -147,17 +147,18 @@ func Log(ctx *Context, args []string) int {
 		return 1
 	}
 
-	if !allAuthors && strings.TrimSpace(author) == "" {
+	if !allAuthors && len(authors) == 0 {
 		ctx.UI.Error("Default author is not configured. Pass an author, use `-a` for all authors, or set git user.name / gkit.log.author.")
 		return 1
 	}
 
+	authorLabel := strings.Join(authors, " / ")
 	if allAuthors {
 		ctx.UI.Info("%s", i18n.Tf("Showing latest %d commit(s) by all authors.", "正在查看全部成员的最近 %d 条提交。", count))
 	} else if explicitAuthor {
-		ctx.UI.Info("%s", i18n.Tf("Showing latest %d commit(s) by %s.", "正在查看成员 %s 的最近 %d 条提交。", count, author))
+		ctx.UI.Info("%s", i18n.Tf("Showing latest %d commit(s) by %s.", "正在查看成员 %s 的最近 %d 条提交。", count, authorLabel))
 	} else {
-		ctx.UI.Info("%s", i18n.Tf("Showing your latest %d commit(s) (%s). Use `gkit log -a` for all authors or `gkit log <name>` for a teammate.", "默认仅显示你的最近 %d 条提交（%s）；看全员用 `gkit log -a`，看某成员用 `gkit log <姓名>`。", count, author))
+		ctx.UI.Info("%s", i18n.Tf("Showing your latest %d commit(s) (%s). Use `gkit log -a` for all authors or `gkit log <name>` for a teammate.", "默认仅显示你的最近 %d 条提交（%s）；看全员用 `gkit log -a`，看某成员用 `gkit log <姓名>`。", count, authorLabel))
 	}
 
 	format := "%h %ad %an %s"
@@ -168,6 +169,7 @@ func Log(ctx *Context, args []string) int {
 	}
 
 	gitArgs := []string{
+		"--no-pager",
 		"log",
 		colorFlag,
 		"--oneline",
@@ -176,28 +178,52 @@ func Log(ctx *Context, args []string) int {
 		"--max-count=" + strconv.Itoa(count),
 	}
 	if !allAuthors {
-		gitArgs = append(gitArgs, "--fixed-strings", "--author="+author)
+		gitArgs = append(gitArgs, "--regexp-ignore-case", "--fixed-strings")
+		for _, a := range authors {
+			gitArgs = append(gitArgs, "--author="+a)
+		}
 	}
-	if err := ctx.Git.RunStreaming(gitArgs...); err != nil {
+	out, err := ctx.Git.Capture(gitArgs...)
+	if err != nil {
 		return gitx.ExitCode(err)
 	}
+	trimmed := strings.TrimRight(out, "\r\n")
+	if strings.TrimSpace(trimmed) == "" {
+		if allAuthors {
+			ctx.UI.Info("%s", i18n.T("No commits found on this branch.", "当前分支暂无提交记录。"))
+		} else {
+			ctx.UI.Info("%s", i18n.Tf("No commits matched %q on this branch. Use `gkit log -a` to view all authors.", "当前分支未找到匹配 %q 的提交；可用 `gkit log -a` 查看全员提交。", authorLabel))
+		}
+		return 0
+	}
+	fmt.Fprintln(ctx.UI.Out, trimmed)
 	return 0
 }
 
-func defaultLogAuthor(ctx *Context) string {
+// defaultLogAuthors returns the default author filter candidates.
+// Explicit overrides (GKIT_LOG_AUTHOR or gkit.log.author) are used alone;
+// otherwise both git user.name and user.email are returned (OR-matched by git log)
+// so commits authored across machines with different display names still match by email.
+func defaultLogAuthors(ctx *Context) []string {
 	if env := strings.TrimSpace(os.Getenv("GKIT_LOG_AUTHOR")); env != "" {
-		return env
+		return []string{env}
 	}
-	if v, err := ctx.Git.ConfigGet("gkit.log.author"); err == nil && v != "" {
-		return v
+	if v, err := ctx.Git.ConfigGet("gkit.log.author"); err == nil && strings.TrimSpace(v) != "" {
+		return []string{strings.TrimSpace(v)}
 	}
-	if v, err := ctx.Git.ConfigGet("user.name"); err == nil && v != "" {
-		return v
+	var out []string
+	seen := map[string]bool{}
+	for _, key := range []string{"user.name", "user.email"} {
+		if v, err := ctx.Git.ConfigGet(key); err == nil {
+			v = strings.TrimSpace(v)
+			lower := strings.ToLower(v)
+			if v != "" && !seen[lower] {
+				seen[lower] = true
+				out = append(out, v)
+			}
+		}
 	}
-	if v, err := ctx.Git.ConfigGet("user.email"); err == nil && v != "" {
-		return v
-	}
-	return ""
+	return out
 }
 
 func parsePositiveInt(s string) (int, error) {

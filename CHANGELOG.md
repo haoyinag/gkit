@@ -5,6 +5,12 @@ All notable changes to `gkit` will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.3] - 2026-12-25
+
+### Fixed
+- **Cross-machine `gkit log` / `gLog` author matching**: Default `gLog` now OR-matches both `user.name` and `user.email` (deduplicated, while still honoring `GKIT_LOG_AUTHOR` and `gkit.log.author` overrides) with `--regexp-ignore-case` and `--no-pager`, preventing empty output on machines whose local `user.name` differs from historical commit display names sharing the same `user.email`.
+- **Clear empty-result hint on `gLog`**: Prints a localized `stderr` guidance hint (suggesting `gLog -a` or configuring `gkit.log.author`) when 0 commits match instead of failing silently.
+
 ## [0.4.2] - 2026-12-25
 
 ### Fixed

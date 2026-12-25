@@ -314,10 +314,25 @@ func TestSemanticGuardsAndLogAuthorModes(t *testing.T) {
 		t.Fatalf("expected `gkit log all 5` to show all authors, got code=%d out=%q", code, out)
 	}
 
-	// `gkit log maya` shows only Maya's commits.
-	code, out, _ = env.run("", "log", "Maya")
+	// `gkit log maya` matches case-insensitively and shows only Maya's commits.
+	code, out, _ = env.run("", "log", "maya")
 	if code != 0 || !strings.Contains(out, "maya change") || strings.Contains(out, "initial commit") {
-		t.Fatalf("expected `gkit log Maya` to filter Maya only, got code=%d out=%q", code, out)
+		t.Fatalf("expected `gkit log maya` to filter Maya case-insensitively, got code=%d out=%q", code, out)
+	}
+
+	// Cross-machine scenario: local user.name differs from historical commit author name,
+	// but user.email matches -> default `gkit log` still finds the commit via OR match.
+	mustGit(t, env.workDir, "config", "user.name", "Alex Different Display Name")
+	code, out, stderr = env.run("", "log", "5")
+	if code != 0 || !strings.Contains(out, "initial commit") || strings.Contains(out, "maya change") {
+		t.Fatalf("expected default log to match by user.email when user.name differs, got code=%d out=%q err=%q", code, out, stderr)
+	}
+	mustGit(t, env.workDir, "config", "user.name", "Alex")
+
+	// Empty match prints a clear hint on stderr instead of silent empty output.
+	code, out, stderr = env.run("", "log", "nonexistent-member")
+	if code != 0 || strings.TrimSpace(out) != "" || !strings.Contains(stderr, "No commits matched") {
+		t.Fatalf("expected empty-match hint on stderr, got code=%d out=%q err=%q", code, out, stderr)
 	}
 
 	// `gkit local` records branch.<name>.base.
