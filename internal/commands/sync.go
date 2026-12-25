@@ -17,8 +17,15 @@ func Merge(ctx *Context, args []string) int {
 			rebase = true
 			continue
 		}
+		if strings.HasPrefix(arg, "-") {
+			ctx.UI.Error("%s", i18n.Tf("Unknown flag %q for merge (supported: --rebase).", "merge 未知参数 %q（支持：--rebase）。", arg))
+			return 1
+		}
 		if target == "" {
 			target = arg
+		} else {
+			ctx.UI.Error("%s", i18n.Tf("Unexpected extra argument %q for merge.", "merge 多余参数 %q。", arg))
+			return 1
 		}
 	}
 
@@ -39,6 +46,7 @@ func Merge(ctx *Context, args []string) int {
 		ctx.UI.Info("%s", i18n.Tf("Resolved %s -> %s", "已解析 %s -> %s", target, resolved))
 		target = resolved
 	}
+	target = normalizeBaseRef(target)
 
 	action := "merge"
 	if rebase {
@@ -50,8 +58,33 @@ func Merge(ctx *Context, args []string) int {
 		current = "HEAD"
 	}
 
+	// Prefer origin/<target> when remote exists; fall back to local branch if target is local-only.
+	useLocal := false
+	if !ctx.Git.HasRemote("origin") {
+		if ctx.Git.LocalBranchExists(target) {
+			useLocal = true
+		} else {
+			ctx.UI.Error("No 'origin' remote configured and local branch %s does not exist.", target)
+			return 1
+		}
+	} else {
+		existsRemote, status, _ := ctx.Git.RemoteBranchExists(target)
+		if !existsRemote && status == 2 && ctx.Git.LocalBranchExists(target) {
+			useLocal = true
+		}
+	}
+
+	if useLocal {
+		ctx.UI.Info("Current branch %s <- local %s (%s)", current, target, action)
+		if code := ctx.RunStep("Run git "+action+" "+target, action, target); code != 0 {
+			return code
+		}
+		ctx.UI.OK("Completed %s into %s.", action, current)
+		return 0
+	}
+
 	ctx.UI.Info("Current branch %s <- origin/%s (%s)", current, target, action)
-	if code := ctx.RunStep("Fetch origin/"+target, "fetch", "origin", "--prune", "--force", target); code != 0 {
+	if code := ctx.RunStep("Fetch origin/"+target, "fetch", "origin", "--force", target); code != 0 {
 		return code
 	}
 	if code := ctx.RunStep("Run git "+action+" FETCH_HEAD", action, "FETCH_HEAD"); code != 0 {
@@ -161,9 +194,42 @@ func Publish(ctx *Context, args []string) int {
 	return ctx.RunStep("Push HEAD to origin and set upstream", gitArgs...)
 }
 
-// Force implements `gkit force [push args...]`.
+// Force implements `gkit force [-y|--yes] [push args...]`.
 func Force(ctx *Context, args []string) int {
-	gitArgs := append([]string{"push", "--force-with-lease"}, args...)
+	skipConfirm := false
+	var pushArgs []string
+	for _, arg := range args {
+		if arg == "-y" || arg == "--yes" {
+			skipConfirm = true
+			continue
+		}
+		pushArgs = append(pushArgs, arg)
+	}
+
+	branch, err := ctx.Git.CurrentBranch()
+	if err != nil || strings.TrimSpace(branch) == "" {
+		branch = "HEAD"
+	}
+
+	if !skipConfirm {
+		if isProtectedBranch(branch) {
+			ctx.UI.Warn("%s", i18n.Tf("Current branch %s is a protected/shared branch!", "警告：当前分支 %s 为受保护的主干/版本分支！", branch))
+			ok, confirmErr := ctx.UI.Confirm(i18n.Tf("Force-push (--force-with-lease) to protected branch %s anyway? (y/N): ", "确认要向受保护分支 %s 执行强推（--force-with-lease）吗？(y/N): ", branch))
+			if confirmErr != nil || !ok {
+				ctx.UI.Info("%s", i18n.T("Force push cancelled.", "已取消强推。"))
+				return 0
+			}
+		} else {
+			ctx.UI.Warn("%s", i18n.Tf("About to force-push (--force-with-lease) current branch %s.", "即将对当前分支 %s 执行强推（--force-with-lease），可能重写远端提交历史。", branch))
+			ok, confirmErr := ctx.UI.Confirm(i18n.Tf("Confirm force-push to %s? (y/N): ", "确认强推到 %s 吗？(y/N): ", branch))
+			if confirmErr != nil || !ok {
+				ctx.UI.Info("%s", i18n.T("Force push cancelled.", "已取消强推。"))
+				return 0
+			}
+		}
+	}
+
+	gitArgs := append([]string{"push", "--force-with-lease"}, pushArgs...)
 	return ctx.RunStep("Force push with lease", gitArgs...)
 }
 
@@ -175,6 +241,10 @@ func Save(ctx *Context, args []string) int {
 		if arg == "--push" || arg == "-p" {
 			pushAfter = true
 			continue
+		}
+		if strings.HasPrefix(arg, "-") {
+			ctx.UI.Error("%s", i18n.Tf("Unknown flag %q for save (supported: --push, -p).", "save 未知参数 %q（支持：--push、-p）。", arg))
+			return 1
 		}
 		positional = append(positional, arg)
 	}
@@ -199,5 +269,29 @@ func Save(ctx *Context, args []string) int {
 
 // Undo implements `gkit undo`.
 func Undo(ctx *Context, _ []string) int {
+	if _, err := ctx.Git.Capture("rev-parse", "--verify", "--quiet", "HEAD~1"); err != nil {
+		ctx.UI.Error("%s", i18n.T("Cannot undo: HEAD has no parent commit (initial root commit).", "无法回退：当前提交为仓库首个提交（无父提交）。"))
+		return 1
+	}
+
+	var warnings []string
+	if parentsOut, err := ctx.Git.Capture("rev-list", "--parents", "-n", "1", "HEAD"); err == nil && len(strings.Fields(parentsOut)) > 2 {
+		warnings = append(warnings, i18n.T("HEAD is a merge commit (soft-reset will stage all merged changes).", "HEAD 是一个 merge 提交（软回退会将整个合并改动放入暂存区）。"))
+	}
+	if remoteRefs, err := ctx.Git.Capture("branch", "-r", "--contains", "HEAD"); err == nil && strings.TrimSpace(remoteRefs) != "" {
+		warnings = append(warnings, i18n.T("HEAD has already been pushed to a remote branch (undoing will require force-push to sync).", "HEAD 已推送到远端分支（回退后再次推送需要强推）。"))
+	}
+
+	if len(warnings) > 0 {
+		for _, w := range warnings {
+			ctx.UI.Warn("%s", w)
+		}
+		ok, err := ctx.UI.Confirm(i18n.T("Proceed with `git reset --soft HEAD~1`? (y/N): ", "仍要执行 `git reset --soft HEAD~1` 吗？(y/N): "))
+		if err != nil || !ok {
+			ctx.UI.Info("%s", i18n.T("Undo cancelled.", "已取消回退。"))
+			return 0
+		}
+	}
+
 	return ctx.RunStep("Soft-reset last commit (HEAD~1)", "reset", "--soft", "HEAD~1")
 }

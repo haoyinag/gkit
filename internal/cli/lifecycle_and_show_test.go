@@ -254,3 +254,124 @@ func TestMacOSShellUXGeneration(t *testing.T) {
 		}
 	}
 }
+
+func TestBaseBranchReflogCreatedFromPriority(t *testing.T) {
+	env := setupGitEnv(t)
+
+	// Prepare remote branch origin/dev/v3.12.0 and an unrelated feature branch.
+	mustGit(t, env.workDir, "checkout", "-b", "dev/v3.12.0")
+	writeTestFile(t, filepath.Join(env.workDir, "dev.txt"), "dev\n")
+	mustGit(t, env.workDir, "add", "dev.txt")
+	mustGit(t, env.workDir, "commit", "-m", "chore: init dev/v3.12.0")
+	mustGit(t, env.workDir, "push", "-u", "origin", "dev/v3.12.0")
+
+	mustGit(t, env.workDir, "checkout", "main")
+	mustGit(t, env.workDir, "checkout", "-b", "feature/alex/unrelated-task")
+
+	// While standing on feature/alex/unrelated-task, create bugfix branch from origin/dev/v3.12.0.
+	mustGit(t, env.workDir, "checkout", "-b", "bugfix/alex/fix-01", "origin/dev/v3.12.0")
+	code, out, stderr := env.run("", "base")
+	if code != 0 || strings.TrimSpace(out) != "dev/v3.12.0" {
+		t.Fatalf("expected base 'dev/v3.12.0' from branch reflog (not unrelated feature branch), got code=%d out=%q err=%q", code, out, stderr)
+	}
+
+	// Plain `git checkout -b` without start point writes "Created from HEAD"; must fall back to HEAD reflog.
+	mustGit(t, env.workDir, "checkout", "-b", "feature/alex/from-bugfix")
+	code, out, stderr = env.run("", "base")
+	if code != 0 || strings.TrimSpace(out) != "bugfix/alex/fix-01" {
+		t.Fatalf("expected fallback base 'bugfix/alex/fix-01', got code=%d out=%q err=%q", code, out, stderr)
+	}
+
+	// Recorded branch.<name>.base with origin/ prefix is normalized cleanly.
+	mustGit(t, env.workDir, "config", "--local", "branch.feature/alex/from-bugfix.base", "origin/release/v1.0")
+	code, out, stderr = env.run("", "base")
+	if code != 0 || strings.TrimSpace(out) != "release/v1.0" {
+		t.Fatalf("expected normalized base 'release/v1.0', got code=%d out=%q err=%q", code, out, stderr)
+	}
+}
+
+func TestSemanticGuardsAndLogAuthorModes(t *testing.T) {
+	env := setupGitEnv(t)
+
+	// Add a commit by another teammate Maya so we can test default/all/teammate log modes.
+	writeTestFile(t, filepath.Join(env.workDir, "maya.txt"), "maya\n")
+	mustGit(t, env.workDir, "add", "maya.txt")
+	mustGit(t, env.workDir, "-c", "user.name=Maya Lin", "-c", "user.email=maya@example.com", "commit", "-m", "feat: maya change")
+
+	// Default `gkit log` shows only current user (Alex) and explains the filter on stderr.
+	code, out, stderr := env.run("", "log", "5")
+	if code != 0 || strings.Contains(out, "maya change") || !strings.Contains(stderr, "gkit log -a") {
+		t.Fatalf("expected default log to show only Alex with hint, got code=%d out=%q err=%q", code, out, stderr)
+	}
+
+	// `gkit log -a` and `gkit log all 5` show commits from all authors.
+	code, out, _ = env.run("", "log", "-a", "5")
+	if code != 0 || !strings.Contains(out, "maya change") || !strings.Contains(out, "initial commit") {
+		t.Fatalf("expected `gkit log -a` to show all authors, got code=%d out=%q", code, out)
+	}
+	code, out, _ = env.run("", "log", "all", "5")
+	if code != 0 || !strings.Contains(out, "maya change") {
+		t.Fatalf("expected `gkit log all 5` to show all authors, got code=%d out=%q", code, out)
+	}
+
+	// `gkit log maya` shows only Maya's commits.
+	code, out, _ = env.run("", "log", "Maya")
+	if code != 0 || !strings.Contains(out, "maya change") || strings.Contains(out, "initial commit") {
+		t.Fatalf("expected `gkit log Maya` to filter Maya only, got code=%d out=%q", code, out)
+	}
+
+	// `gkit local` records branch.<name>.base.
+	code, _, stderr = env.run("", "local", "feature/alex/local-tracked")
+	if code != 0 {
+		t.Fatalf("gkit local failed: code=%d err=%s", code, stderr)
+	}
+	code, out, _ = env.run("", "base")
+	if code != 0 || strings.TrimSpace(out) != "main" {
+		t.Fatalf("expected local branch base 'main', got code=%d out=%q", code, out)
+	}
+
+	// `gkit merge` rejects unknown flags and supports origin/ prefix + local-only branches.
+	if code, _, _ := env.run("", "merge", "--no-ff"); code == 0 {
+		t.Fatalf("expected merge to reject unknown flag --no-ff")
+	}
+	if code, _, stderr := env.run("", "merge", "origin/main"); code != 0 {
+		t.Fatalf("expected `gkit merge origin/main` to normalize origin/ and succeed, got code=%d err=%s", code, stderr)
+	}
+
+	// `gkit save`, `gkit clean`, and `gkit graph` reject invalid/unknown flags.
+	if code, _, _ := env.run("", "save", "msg", "--amend"); code == 0 {
+		t.Fatalf("expected save to reject unknown flag --amend")
+	}
+	if code, _, _ := env.run("", "clean", "--dry-run"); code == 0 {
+		t.Fatalf("expected clean to reject unknown flag --dry-run")
+	}
+	if code, _, _ := env.run("", "graph", "notanumber"); code == 0 {
+		t.Fatalf("expected graph to reject non-numeric count")
+	}
+
+	// `gkit change origin/main` normalizes origin/ prefix cleanly.
+	if code, _, stderr := env.run("", "change", "origin/main"); code != 0 {
+		t.Fatalf("expected change origin/main to succeed, got code=%d err=%s", code, stderr)
+	}
+
+	// `gkit force` on protected branch `main` prompts with protected warning and cancels cleanly on 'n'.
+	code, _, stderr = env.run("n\n", "force")
+	if code != 0 || !strings.Contains(stderr, "protected/shared branch") || !strings.Contains(stderr, "cancelled") {
+		t.Fatalf("expected force on main to warn protected branch and cancel cleanly, got code=%d err=%s", code, stderr)
+	}
+
+	// `gkit force` on a regular feature branch also requires confirmation by default.
+	mustGit(t, env.workDir, "checkout", "feature/alex/local-tracked")
+	code, _, stderr = env.run("n\n", "force")
+	if code != 0 || !strings.Contains(stderr, "Confirm force-push to feature/alex/local-tracked") || !strings.Contains(stderr, "cancelled") {
+		t.Fatalf("expected force on feature branch to prompt and cancel cleanly, got code=%d err=%s", code, stderr)
+	}
+	mustGit(t, env.workDir, "checkout", "main")
+
+	// `gkit undo` on pushed commit warns and cancels cleanly on 'n'.
+	mustGit(t, env.workDir, "push", "origin", "main")
+	code, _, stderr = env.run("n\n", "undo")
+	if code != 0 || !strings.Contains(stderr, "pushed to a remote branch") {
+		t.Fatalf("expected undo on pushed commit to warn and cancel, got code=%d err=%s", code, stderr)
+	}
+}

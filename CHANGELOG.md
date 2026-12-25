@@ -5,6 +5,23 @@ All notable changes to `gkit` will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.2] - 2026-12-25
+
+### Fixed
+- **Accurate `gkit base` / `gBase` branch-origin resolution**: `ResolveBase` now inspects the current branch's own reflog (`refs/heads/<current>`) for the oldest `branch: Created from <ref>` entry (stripping `origin/`/`refs/remotes/origin/`/`refs/heads/` and skipping `HEAD` or raw commit SHAs) before falling back to `HEAD` reflog, preventing unrelated previously-checked-out branches from being misreported as the base branch.
+- **Safety & semantic guards across workflow commands**:
+  - `gkit force` (`gForce`): Always prompts for confirmation displaying the current branch name (with a strong warning on protected branches) unless `-y`/`--yes` is passed; expanded protected branch detection to cover `dev/*`, `release/*`, and `releases/*`.
+  - `gkit undo` (`gUndo`): Blocks undoing a root commit and warns/confirms before undoing an already-pushed commit or merge commit.
+  - `gkit new` (`gNew`), `gkit change` (`gChange`), `gkit merge` (`gMerge`): Normalized `origin/` prefixes; `gkit new` fetches fresh `origin/<base>` when an explicit base exists on `origin`; `gkit merge` removes unrelated `--prune`, rejects unknown flags, and supports local-only branch fallback.
+  - `gkit local` (`gLocal`): Validates branch ref names and records `branch.<name>.base`.
+  - `gkit clean` (`gClean`): Rejects unknown flags and displays which target branch `[merged]` is evaluated against.
+  - `gkit save` (`gSave`) & `gkit graph` (`gGraph`): Reject unknown flags / non-positive counts instead of silently misinterpreting them.
+- **Resilient macOS/Linux installer (`scripts/install.sh`)**: Added `curl --retry 3 --retry-delay 2` for transient 5xx/503 responses and explicit failing-URL diagnostics.
+- **Landing page sync (`docs/index.html`)**: Updated displayed version badge and command summary table to `v0.4.2`.
+
+### Changed
+- **Flexible `gkit log` / `gLog` author modes**: Defaults to the current Git user (`GKIT_LOG_AUTHOR` > `gkit.log.author` > `user.name` > `user.email`) with a clear `stderr` filter hint; supports `-a`/`--all`/`all` for all authors and `<member> [count]` for a specific member.
+
 ## [0.4.1] - 2026-12-23
 
 ### Fixed

@@ -208,7 +208,7 @@
       <a class="logo" href="#">
         <span class="dot"></span>
         <span>gkit</span>
-        <span class="badge-ver">v0.3.0</span>
+        <span class="badge-ver">v0.4.2</span>
       </a>
       <nav>
         <a href="#install" data-i18n="nav_install">快速安装</a>
@@ -356,8 +356,8 @@ gkit setup --with-g</pre>
             <tr><td><span class="cat-tag" data-i18n="cat_sync">同步</span></td><td><code>update</code> / <code>pick</code></td><td><code>gUpdate</code> / <code>gPick</code></td><td data-i18n="c_up">拉取当前分支最新代码 / Cherry-pick 指定提交（支持 <code>-c/-a/-q</code>）</td></tr>
             <tr><td><span class="cat-tag" data-i18n="cat_sync">同步</span></td><td><code>push</code> / <code>publish</code> / <code>send</code> / <code>force</code></td><td><code>gPush</code> / <code>gPublish</code> / <code>gSend</code> / <code>gForce</code></td><td data-i18n="c_push">智能上游推送、强制建上游、快捷推送、带确认的 <code>--force-with-lease</code></td></tr>
             <tr><td><span class="cat-tag" data-i18n="cat_inspect">检查</span></td><td><code>status</code> / <code>branch</code> / <code>diff</code> / <code>stage</code> / <code>commit</code> / <code>stash</code></td><td><code>gStatus</code> … <code>gStash</code></td><td data-i18n="c_daily">日常高频 Git 操作统一入口，保持一致的参数透传与中文提示</td></tr>
-            <tr><td><span class="cat-tag" data-i18n="cat_inspect">检查</span></td><td><code>log</code> / <code>graph</code> / <code>last</code> / <code>undo</code> / <code>path</code></td><td><code>gLog</code> … <code>gPath</code></td><td data-i18n="c_hist">按作者查提交、图形日志、最近一次提交、撤销暂存/提交、输出并复制原生路径</td></tr>
-            <tr><td><span class="cat-tag" data-i18n="cat_shell">集成</span></td><td><code>setup</code> / <code>init</code> / <code>list</code> / <code>menu</code> / <code>cmd</code> / <code>doctor</code></td><td><code>gList</code> / <code>gMenu</code> / <code>gCmd</code> / <code>gDoctor</code></td><td data-i18n="c_shell">一键写入 Shell 静态配置、自定义命令与 PATH 插件管理、冲突与缓存体检</td></tr>
+            <tr><td><span class="cat-tag" data-i18n="cat_inspect">检查</span></td><td><code>log</code> / <code>show</code> / <code>graph</code> / <code>last</code> / <code>undo</code> / <code>path</code></td><td><code>gLog</code> / <code>gShow</code> … <code>gPath</code></td><td data-i18n="c_hist">按作者查提交、查看单条提交文件与代码改动、图形日志、最近一次提交、撤销暂存/提交、输出并复制原生路径</td></tr>
+            <tr><td><span class="cat-tag" data-i18n="cat_shell">集成</span></td><td><code>setup</code> / <code>upgrade</code> / <code>list</code> / <code>menu</code> / <code>cmd</code> / <code>doctor</code></td><td><code>gUpgrade</code> / <code>gList</code> / <code>gMenu</code> / <code>gCmd</code> / <code>gDoctor</code></td><td data-i18n="c_shell">一键写入/刷新/卸载 Shell 静态配置、内建自更新、自定义命令与 PATH 插件管理、冲突与缓存体检</td></tr>
           </tbody>
         </table>
       </div>
@@ -532,8 +532,8 @@ gkit setup --with-g</pre>
           c_up: "Pull latest changes for current branch / cherry-pick commits (<code>-c/-a/-q</code>)",
           c_push: "Smart upstream push, forced upstream publish, quick send, and confirmed <code>--force-with-lease</code>",
           c_daily: "Unified wrappers for daily Git operations with consistent flag passthrough and localized hints",
-          c_hist: "Author-filtered log, graph log, latest commit, undo stage/commit, and copy native path",
-          c_shell: "Idempotent shell setup, custom commands & PATH plugin management, and doctor diagnostics",
+          c_hist: "Author-filtered log, commit file & diff inspector, graph log, latest commit, undo stage/commit, and copy native path",
+          c_shell: "Idempotent shell setup/refresh/remove, built-in self-upgrade, custom commands & PATH plugin management, and doctor diagnostics",
           shells_title: "Cross-Platform & Shell Matrix",
           th_env: "Platform / Shell", th_setup: "Setup Command", th_comp: "Completion & UX Highlights",
           s_ps: "Native <code>Register-ArgumentCompleter</code>, opt-in Tab <code>MenuComplete</code>, auto Windows VT colors, and DLP-safe profile writes",

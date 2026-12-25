@@ -88,36 +88,76 @@ func Last(ctx *Context, args []string) int {
 	return 0
 }
 
-// Log implements `gkit log [author] [count]`.
+// Log implements `gkit log [-a|--all|all] [author] [count]`.
+// Defaults to current user's commits; pass `-a`/`--all`/`all` for all authors, or `<member> [count]` for a specific contributor.
 func Log(ctx *Context, args []string) int {
-	author := defaultLogAuthor(ctx)
-	count := 10
+	allAuthors := false
+	var positional []string
+	for _, arg := range args {
+		switch arg {
+		case "-a", "--all":
+			allAuthors = true
+		default:
+			if strings.HasPrefix(arg, "-") {
+				ctx.UI.Error("%s", i18n.Tf("Unknown flag %q for log (supported: -a, --all).", "log 未知参数 %q（支持：-a、--all）。", arg))
+				return 1
+			}
+			positional = append(positional, arg)
+		}
+	}
 
-	switch len(args) {
+	author := ""
+	count := 10
+	explicitAuthor := false
+
+	switch len(positional) {
 	case 0:
-		// use defaults
+		if !allAuthors {
+			author = defaultLogAuthor(ctx)
+		}
 	case 1:
-		if n, err := parsePositiveInt(args[0]); err == nil {
+		if strings.EqualFold(positional[0], "all") {
+			allAuthors = true
+		} else if n, err := parsePositiveInt(positional[0]); err == nil {
 			count = n
+			if !allAuthors {
+				author = defaultLogAuthor(ctx)
+			}
 		} else {
-			author = args[0]
+			author = positional[0]
+			explicitAuthor = true
+			allAuthors = false
 		}
 	case 2:
-		author = args[0]
-		n, err := parsePositiveInt(args[1])
+		if strings.EqualFold(positional[0], "all") {
+			allAuthors = true
+		} else {
+			author = positional[0]
+			explicitAuthor = true
+			allAuthors = false
+		}
+		n, err := parsePositiveInt(positional[1])
 		if err != nil {
-			ctx.UI.Info("Usage: gkit log [count] or gkit log <author> [count]")
+			ctx.UI.Info("Usage: gkit log [-a|all] [count] or gkit log <author> [count]")
 			return 1
 		}
 		count = n
 	default:
-		ctx.UI.Info("Usage: gkit log [count] or gkit log <author> [count]")
+		ctx.UI.Info("Usage: gkit log [-a|all] [count] or gkit log <author> [count]")
 		return 1
 	}
 
-	if strings.TrimSpace(author) == "" {
-		ctx.UI.Error("Default author is not configured. Pass an author or set git user.name / gkit.log.author.")
+	if !allAuthors && strings.TrimSpace(author) == "" {
+		ctx.UI.Error("Default author is not configured. Pass an author, use `-a` for all authors, or set git user.name / gkit.log.author.")
 		return 1
+	}
+
+	if allAuthors {
+		ctx.UI.Info("%s", i18n.Tf("Showing latest %d commit(s) by all authors.", "正在查看全部成员的最近 %d 条提交。", count))
+	} else if explicitAuthor {
+		ctx.UI.Info("%s", i18n.Tf("Showing latest %d commit(s) by %s.", "正在查看成员 %s 的最近 %d 条提交。", count, author))
+	} else {
+		ctx.UI.Info("%s", i18n.Tf("Showing your latest %d commit(s) (%s). Use `gkit log -a` for all authors or `gkit log <name>` for a teammate.", "默认仅显示你的最近 %d 条提交（%s）；看全员用 `gkit log -a`，看某成员用 `gkit log <姓名>`。", count, author))
 	}
 
 	format := "%h %ad %an %s"
@@ -131,11 +171,12 @@ func Log(ctx *Context, args []string) int {
 		"log",
 		colorFlag,
 		"--oneline",
-		"--fixed-strings",
-		"--author=" + author,
 		"--format=" + format,
 		"--date=format:%m-%d %H:%M",
 		"--max-count=" + strconv.Itoa(count),
+	}
+	if !allAuthors {
+		gitArgs = append(gitArgs, "--fixed-strings", "--author="+author)
 	}
 	if err := ctx.Git.RunStreaming(gitArgs...); err != nil {
 		return gitx.ExitCode(err)
@@ -177,11 +218,16 @@ func parsePositiveInt(s string) (int, error) {
 
 // Graph implements `gkit graph [count]`.
 func Graph(ctx *Context, args []string) int {
-	count := "10"
+	count := 10
 	if len(args) > 0 && strings.TrimSpace(args[0]) != "" {
-		count = args[0]
+		n, err := parsePositiveInt(strings.TrimSpace(args[0]))
+		if err != nil {
+			ctx.UI.Error("%s", i18n.Tf("Invalid count %q for graph (must be a positive integer).", "graph 条数参数 %q 无效（必须为正整数）。", args[0]))
+			return 1
+		}
+		count = n
 	}
-	if err := ctx.Git.RunStreaming("log", "--oneline", "--graph", "--all", "-"+count); err != nil {
+	if err := ctx.Git.RunStreaming("log", "--oneline", "--graph", "--all", "-"+strconv.Itoa(count)); err != nil {
 		return gitx.ExitCode(err)
 	}
 	return 0

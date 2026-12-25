@@ -243,6 +243,11 @@ func (r *Runner) ReflogSubjects() ([]string, error) {
 	return r.CaptureLines("reflog", "show", "--format=%gs", "HEAD")
 }
 
+// BranchReflogSubjects returns reflog subject lines for a specific local branch (newest first).
+func (r *Runner) BranchReflogSubjects(branch string) ([]string, error) {
+	return r.CaptureLines("reflog", "show", "--format=%gs", "refs/heads/"+branch)
+}
+
 func (r *Runner) RevParseCommit(ref string) (string, error) {
 	return r.Capture("rev-parse", "--verify", "--end-of-options", ref+"^{commit}")
 }

@@ -28,8 +28,10 @@ func New(ctx *Context, args []string) int {
 
 	branch := positional[0]
 	base := ""
+	explicitBase := false
 	if len(positional) >= 2 {
 		base = positional[1]
+		explicitBase = true
 	} else {
 		cur, err := ctx.Git.CurrentBranch()
 		if err != nil || cur == "" {
@@ -89,7 +91,9 @@ func New(ctx *Context, args []string) int {
 		}
 		ctx.UI.Info("%s", i18n.Tf("Resolved %s -> %s", "已解析 %s -> %s", base, resolved))
 		base = resolved
+		explicitBase = true
 	}
+	base = normalizeBaseRef(base)
 
 	if !localOnly {
 		existsRemote, status, err := ctx.Git.RemoteBranchExists(branch)
@@ -104,8 +108,14 @@ func New(ctx *Context, args []string) int {
 	}
 
 	startPoint := base
-	if !ctx.Git.LocalBranchExists(base) && !localOnly {
-		if _, err := ctx.Git.RevParseCommit(base); err != nil {
+	if !localOnly {
+		// When an explicit base branch is specified (or missing locally), fetch fresh origin/<base>
+		// so new branches never silently fork from a stale local branch copy.
+		needFetchRemote := !ctx.Git.LocalBranchExists(base)
+		if !needFetchRemote && explicitBase {
+			needFetchRemote = true
+		}
+		if needFetchRemote {
 			existsBaseRemote, _, _ := ctx.Git.RemoteBranchExists(base)
 			if existsBaseRemote {
 				refspec := "refs/heads/" + base + ":refs/remotes/origin/" + base
@@ -238,14 +248,14 @@ func Change(ctx *Context, args []string) int {
 		return New(ctx, args[1:])
 	}
 
-	branch := args[0]
+	branch := normalizeBaseRef(args[0])
 	if resolved, expanded, err := ResolveLatestRef(ctx, branch, false); expanded {
 		if err != nil {
 			ctx.UI.Error("%s.", err.Error())
 			return gitx.ExitCode(err)
 		}
 		ctx.UI.Info("%s", i18n.Tf("Resolved %s -> %s", "已解析 %s -> %s", branch, resolved))
-		branch = resolved
+		branch = normalizeBaseRef(resolved)
 	}
 	if err := ctx.Git.CheckRefFormat(branch); err != nil {
 		ctx.UI.Error("Invalid branch name: %s.", branch)
@@ -278,20 +288,37 @@ func Local(ctx *Context, args []string) int {
 		ctx.PrintUsage("local")
 		return 1
 	}
-	current, _ := ctx.Git.CurrentBranch()
-	if current == "" {
-		current = "HEAD"
+	branch := strings.TrimSpace(args[0])
+	if err := ctx.Git.CheckRefFormat(branch); err != nil {
+		ctx.UI.Error("Invalid branch name: %s.", branch)
+		return gitx.ExitCode(err)
 	}
-	return ctx.RunStep("Create and switch to "+args[0]+" from "+current, "checkout", "-b", args[0])
+	current, _ := ctx.Git.CurrentBranch()
+	fromLabel := current
+	if fromLabel == "" {
+		fromLabel = "HEAD"
+	}
+	if code := ctx.RunStep("Create and switch to "+branch+" from "+fromLabel, "checkout", "-b", branch); code != 0 {
+		return code
+	}
+	if current != "" {
+		_ = ctx.Git.ConfigSetLocal("branch."+branch+".base", current)
+	}
+	return 0
 }
 
 func isProtectedBranch(name string) bool {
-	switch strings.ToLower(name) {
+	lower := strings.ToLower(strings.TrimSpace(name))
+	switch lower {
 	case "main", "master", "develop", "dev":
 		return true
-	default:
-		return false
 	}
+	for _, prefix := range []string{"dev/", "release/", "releases/"} {
+		if strings.HasPrefix(lower, prefix) {
+			return true
+		}
+	}
+	return false
 }
 
 func formatBranchDesc(relDate, tag, subject string) string {
@@ -413,8 +440,12 @@ func Del(ctx *Context, args []string) int {
 func Clean(ctx *Context, args []string) int {
 	force := false
 	for _, arg := range args {
-		if arg == "--force" || arg == "-D" || arg == "-f" {
+		switch arg {
+		case "--force", "-D", "-f":
 			force = true
+		default:
+			ctx.UI.Error("%s", i18n.Tf("Unknown argument %q for clean (supported: --force, -D).", "clean 未知参数 %q（支持：--force、-D）。", arg))
+			return 1
 		}
 	}
 
@@ -473,7 +504,11 @@ func Clean(ctx *Context, args []string) int {
 		maxLen = 32
 	}
 
-	ctx.UI.Info("%s", i18n.Tf("Found %d stale/merged local branch(es):", "发现 %d 个已合入/过期本地分支：", len(candidates)))
+	currentBranch, _ := ctx.Git.CurrentBranch()
+	if currentBranch == "" {
+		currentBranch = "HEAD"
+	}
+	ctx.UI.Info("%s", i18n.Tf("Found %d stale/merged local branch(es) (merged checked against %s):", "发现 %d 个已合入/过期本地分支（[merged] 相对当前分支 %s 判断）：", len(candidates), currentBranch))
 	for i, c := range candidates {
 		desc := formatBranchDesc(c.info.RelDate, c.reason, c.info.Subject)
 		if ctx.UI.ColorErr {

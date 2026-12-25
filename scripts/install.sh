@@ -24,16 +24,28 @@ detect_arch() {
     esac
 }
 
+CURL_RETRY_FLAGS="--retry 3 --retry-delay 2"
+
+download_file() {
+    url="$1"
+    dest="$2"
+    if ! curl $CURL_RETRY_FLAGS -fsSL "$url" -o "$dest"; then
+        echo "[error] Failed to download: $url" >&2
+        echo "[info] Check network/proxy settings (http_proxy/https_proxy) or install from source: go install github.com/$REPO/cmd/gkit@latest" >&2
+        exit 1
+    fi
+}
+
 resolve_latest_tag() {
     # Prefer HTTP redirect to avoid unauthenticated GitHub API rate limits.
-    loc="$(curl -fsSI "https://github.com/$REPO/releases/latest" 2>/dev/null | tr -d '\r' | sed -n 's/^[Ll]ocation:[[:space:]]*//p' | head -n 1 || true)"
+    loc="$(curl $CURL_RETRY_FLAGS -fsSI "https://github.com/$REPO/releases/latest" 2>/dev/null | tr -d '\r' | sed -n 's/^[Ll]ocation:[[:space:]]*//p' | head -n 1 || true)"
     case "$loc" in
         */tag/*)
             printf '%s\n' "${loc##*/tag/}"
             return 0
             ;;
     esac
-    curl -fsSL "https://api.github.com/repos/$REPO/releases/latest" \
+    curl $CURL_RETRY_FLAGS -fsSL "https://api.github.com/repos/$REPO/releases/latest" \
         | sed -n 's/.*"tag_name"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' \
         | head -n 1
 }
@@ -86,8 +98,8 @@ TMP_DIR="$(mktemp -d)"
 trap 'rm -rf "$TMP_DIR"' EXIT
 
 echo "[step] Downloading checksums.txt and $ASSET ($TAG)..."
-curl -fsSL "$CHECKSUM_URL" -o "$TMP_DIR/checksums.txt"
-curl -fsSL "$URL" -o "$TMP_DIR/$ASSET"
+download_file "$CHECKSUM_URL" "$TMP_DIR/checksums.txt"
+download_file "$URL" "$TMP_DIR/$ASSET"
 
 EXPECTED_HASH="$(awk -v asset="$ASSET" '$2 == asset || $2 == "*"asset {print $1; exit}' "$TMP_DIR/checksums.txt")"
 if [ -z "$EXPECTED_HASH" ]; then

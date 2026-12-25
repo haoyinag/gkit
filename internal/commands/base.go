@@ -7,7 +7,8 @@ import (
 
 // ResolveBase determines the base branch for HEAD:
 // 1) branch.<current>.base in git config
-// 2) oldest "checkout: moving from <base> to <current>" entry in HEAD reflog
+// 2) oldest "branch: Created from <ref>" entry in refs/heads/<current> reflog (unless <ref> is HEAD or a raw commit SHA)
+// 3) oldest "checkout: moving from <base> to <current>" entry in HEAD reflog
 func ResolveBase(ctx *Context) (string, error) {
 	current, err := ctx.Git.CurrentBranch()
 	if err != nil || current == "" {
@@ -15,7 +16,26 @@ func ResolveBase(ctx *Context) (string, error) {
 	}
 
 	if recorded, err := ctx.Git.ConfigGet("branch." + current + ".base"); err == nil && recorded != "" {
-		return recorded, nil
+		return normalizeBaseRef(recorded), nil
+	}
+
+	if branchEntries, err := ctx.Git.BranchReflogSubjects(current); err == nil {
+		const createdPrefix = "branch: Created from "
+		var createdFrom string
+		// Reflog is newest-first; keep overwriting so the oldest creation entry wins.
+		for _, entry := range branchEntries {
+			if strings.HasPrefix(entry, createdPrefix) {
+				ref := strings.TrimSpace(strings.TrimPrefix(entry, createdPrefix))
+				if ref != "" {
+					createdFrom = ref
+				}
+			}
+		}
+		if createdFrom != "" && !strings.EqualFold(createdFrom, "HEAD") && !isHexCommitSHA(createdFrom) {
+			if normalized := normalizeBaseRef(createdFrom); normalized != "" && normalized != current {
+				return normalized, nil
+			}
+		}
 	}
 
 	entries, err := ctx.Git.ReflogSubjects()
@@ -33,12 +53,34 @@ func ResolveBase(ctx *Context) (string, error) {
 				}
 			}
 		}
-		if inferred != "" {
-			return inferred, nil
+		if inferred != "" && !isHexCommitSHA(inferred) {
+			return normalizeBaseRef(inferred), nil
 		}
 	}
 
-	return "", fmt.Errorf("no recorded branch.%s.base or usable HEAD reflog checkout entry found", current)
+	return "", fmt.Errorf("no recorded branch.%s.base or usable reflog base entry found", current)
+}
+
+func normalizeBaseRef(ref string) string {
+	s := strings.TrimSpace(ref)
+	for _, prefix := range []string{"refs/remotes/origin/", "remotes/origin/", "origin/", "refs/heads/"} {
+		if strings.HasPrefix(s, prefix) {
+			return strings.TrimPrefix(s, prefix)
+		}
+	}
+	return s
+}
+
+func isHexCommitSHA(s string) bool {
+	if len(s) < 7 || len(s) > 40 {
+		return false
+	}
+	for _, r := range s {
+		if !((r >= '0' && r <= '9') || (r >= 'a' && r <= 'f') || (r >= 'A' && r <= 'F')) {
+			return false
+		}
+	}
+	return true
 }
 
 // Base implements `gkit base`. Outputs only the base branch name on stdout.
