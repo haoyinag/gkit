@@ -217,6 +217,7 @@ func runSetup(ctx *commands.Context, args []string) int {
 	opts := shell.InitOptions{
 		WithG:     false,
 		WithCamel: true,
+		MenuTab:   true,
 		Version:   Version,
 	}
 	for i := 0; i < len(args); i++ {
@@ -230,6 +231,8 @@ func runSetup(ctx *commands.Context, args []string) int {
 			opts.WithCamel = true
 		case "--menu-tab":
 			opts.MenuTab = true
+		case "--no-menu-tab":
+			opts.MenuTab = false
 		case "--print":
 			printOnly = true
 		case "--remove", "--uninstall":
@@ -421,6 +424,7 @@ func runInit(ctx *commands.Context, args []string) int {
 	opts := shell.InitOptions{
 		WithG:     false,
 		WithCamel: true,
+		MenuTab:   true,
 		Version:   Version,
 	}
 	for _, arg := range args {
@@ -433,6 +437,8 @@ func runInit(ctx *commands.Context, args []string) int {
 			opts.WithCamel = true
 		case "--menu-tab":
 			opts.MenuTab = true
+		case "--no-menu-tab":
+			opts.MenuTab = false
 		default:
 			if strings.HasPrefix(arg, "-") {
 				ctx.UI.Error("Unknown flag %q for init.", arg)

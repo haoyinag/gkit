@@ -5,6 +5,25 @@ All notable changes to `gkit` will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.4] - 2026-12-29
+
+### Added
+- **Interactive keyboard & mouse picker for `gkit menu` (`SelectOptions`)**: Native TTY menus now support `↑`/`↓`/`Tab`/`Shift+Tab`, live substring filtering, mouse wheel scrolling, and direct mouse click selection across Windows Console (`ReadConsoleInputW`) and macOS/Linux (SGR 1006 mouse + `stty raw`), with guaranteed terminal restoration via `defer` and automatic line-mode fallback for non-TTY/piped environments.
+- **`gkit base --set <branch>`**: Validates and records `branch.<current>.base` explicitly (normalizing `origin/` prefixes and rejecting invalid or self-referential branch names).
+
+### Changed
+- **Modern arrow-key Tab menus across all shells**:
+  - **Git Bash / Bash 5+**: Inline completion menu now highlights the first match by default (`selected=0`), supports `Tab`/`Shift+Tab` alongside `↑`/`↓`, and removes the numbered prompt UI.
+  - **Windows PowerShell 5.1 / 7 (`pwsh`)**: `PSReadLine MenuComplete` is now enabled by default in `gkit setup` / `gkit init powershell` (use `--no-menu-tab` to opt out).
+  - **macOS Zsh**: Loads `zsh/complist`, enables `AUTO_MENU`, sets `menu select=1`, and binds `Shift+Tab` to `reverse-menu-complete`.
+  - **CMD + Clink**: Added command descriptions, camelCase branch matchers, and `clink-select-complete` setup guidance.
+- **Strict exact-source `gkit base` / `gBase`**: Removed unsafe `HEAD` reflog (`checkout: moving from ...`) fallback guessing so `gMerge` never merges an unrelated previously-checked-out branch when tracking a remote branch or branching from a commit SHA; added strict `branch.<current>.base` format validation.
+
+### Fixed
+- **`gkit log` / `gLog` outside Git repositories**: Now checks `IsWorkTree()` upfront and surfaces real `git log` `stderr` via `CaptureWithStderr` instead of exiting silently.
+- **Localized `i18n.Tf` placeholder ordering**: Fixed swapped format arguments in Chinese/English messages across `inspect.go`, `custom_cmds.go`, and `custom/config.go`.
+- **Landing page sync (`docs/index.html`)**: Updated version badge to `v0.4.4`.
+
 ## [0.4.3] - 2026-12-25
 
 ### Fixed

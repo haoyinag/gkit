@@ -83,14 +83,20 @@ func (r *Runner) RunStreamingNoInput(args ...string) error {
 
 // Capture runs git and returns trimmed stdout. Stderr is captured separately and suppressed on success.
 func (r *Runner) Capture(args ...string) (string, error) {
+	out, _, err := r.CaptureWithStderr(args...)
+	return out, err
+}
+
+// CaptureWithStderr runs git and returns trimmed stdout and stderr separately.
+func (r *Runner) CaptureWithStderr(args ...string) (string, string, error) {
 	cmd := r.command(args...)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
 	if err := cmd.Run(); err != nil {
-		return strings.TrimSpace(stdout.String()), &ExitError{Code: ExitCode(err), Err: err}
+		return strings.TrimSpace(stdout.String()), strings.TrimSpace(stderr.String()), &ExitError{Code: ExitCode(err), Err: err}
 	}
-	return strings.TrimSpace(stdout.String()), nil
+	return strings.TrimSpace(stdout.String()), strings.TrimSpace(stderr.String()), nil
 }
 
 // CaptureLines runs git and returns non-empty stdout lines (preserving exact line content).

@@ -106,6 +106,11 @@ func Log(ctx *Context, args []string) int {
 		}
 	}
 
+	if !ctx.Git.IsWorkTree() {
+		ctx.UI.Error("%s", i18n.T("gkit log must be run inside a Git working tree.", "gkit log 必须在 Git 仓库目录中运行。"))
+		return 1
+	}
+
 	var authors []string
 	count := 10
 	explicitAuthor := false
@@ -156,7 +161,7 @@ func Log(ctx *Context, args []string) int {
 	if allAuthors {
 		ctx.UI.Info("%s", i18n.Tf("Showing latest %d commit(s) by all authors.", "正在查看全部成员的最近 %d 条提交。", count))
 	} else if explicitAuthor {
-		ctx.UI.Info("%s", i18n.Tf("Showing latest %d commit(s) by %s.", "正在查看成员 %s 的最近 %d 条提交。", count, authorLabel))
+		ctx.UI.Info("%s", i18n.Tf("Showing latest %d commit(s) by %s.", "正在查看最近 %d 条提交（成员：%s）。", count, authorLabel))
 	} else {
 		ctx.UI.Info("%s", i18n.Tf("Showing your latest %d commit(s) (%s). Use `gkit log -a` for all authors or `gkit log <name>` for a teammate.", "默认仅显示你的最近 %d 条提交（%s）；看全员用 `gkit log -a`，看某成员用 `gkit log <姓名>`。", count, authorLabel))
 	}
@@ -183,8 +188,13 @@ func Log(ctx *Context, args []string) int {
 			gitArgs = append(gitArgs, "--author="+a)
 		}
 	}
-	out, err := ctx.Git.Capture(gitArgs...)
+	out, errOut, err := ctx.Git.CaptureWithStderr(gitArgs...)
 	if err != nil {
+		if msg := strings.TrimSpace(errOut); msg != "" {
+			ctx.UI.Error("%s", msg)
+		} else {
+			ctx.UI.Error("%s", i18n.Tf("git log failed: %v", "git log 执行失败：%v", err))
+		}
 		return gitx.ExitCode(err)
 	}
 	trimmed := strings.TrimRight(out, "\r\n")

@@ -384,7 +384,7 @@ func resolveAlias(cmdName, requested string, isBuiltin bool, builtinAlias string
 		return "", &Diagnostic{
 			Severity: SeverityWarning,
 			Name:     cmdName,
-			Message:  i18n.Tf("Ignored invalid alias %q for %q (must match ^[a-zA-Z][a-zA-Z0-9_]*$).", "已忽略命令 %q 的非法别名 %q（必须匹配 ^[a-zA-Z][a-zA-Z0-9_]*$）。", candidate, cmdName),
+			Message:  i18n.Tf("Ignored invalid alias %q for %q (must match ^[a-zA-Z][a-zA-Z0-9_]*$).", "已忽略非法别名 %q（命令 %q，必须匹配 ^[a-zA-Z][a-zA-Z0-9_]*$）。", candidate, cmdName),
 		}
 	}
 
@@ -393,7 +393,7 @@ func resolveAlias(cmdName, requested string, isBuiltin bool, builtinAlias string
 		return "", &Diagnostic{
 			Severity: SeverityWarning,
 			Name:     cmdName,
-			Message:  i18n.Tf("Skipped alias %q for %q because it collides with a common system/shell command (invoke via `gkit %s` or `gk %s`).", "已跳过命令 %q 的别名 %q，避免与系统/Shell 常用命令冲突（仍可使用 `gkit %s` 或 `gk %s`）。", candidate, cmdName, cmdName, cmdName),
+			Message:  i18n.Tf("Skipped alias %q for %q because it collides with a common system/shell command (invoke via `gkit %s` or `gk %s`).", "已跳过别名 %q（命令 %q），避免与系统/Shell 常用命令冲突（仍可使用 `gkit %s` 或 `gk %s`）。", candidate, cmdName, cmdName, cmdName),
 		}
 	}
 
@@ -401,7 +401,7 @@ func resolveAlias(cmdName, requested string, isBuiltin bool, builtinAlias string
 		return "", &Diagnostic{
 			Severity: SeverityWarning,
 			Name:     cmdName,
-			Message:  i18n.Tf("Skipped alias %q for %q because it collides with existing command %q (case-insensitive).", "已跳过命令 %q 的别名 %q，因与已有命令 %q 冲突（大小写不敏感）。", candidate, cmdName, owner),
+			Message:  i18n.Tf("Skipped alias %q for %q because it collides with existing command %q (case-insensitive).", "已跳过别名 %q（命令 %q），因与已有命令 %q 冲突（大小写不敏感）。", candidate, cmdName, owner),
 		}
 	}
 

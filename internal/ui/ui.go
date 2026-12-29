@@ -119,11 +119,14 @@ func (p *Printer) SelectItem(title string, items []string) (string, bool, error)
 	return p.SelectOptions(title, opts)
 }
 
-// SelectOptions presents a colored, column-aligned inline numbered menu with semantic descriptions
-// and substring filtering (matching both label and description).
+// SelectOptions presents an interactive keyboard/mouse picker on TTY terminals,
+// falling back to a line-based numbered menu when stdin/stderr are non-interactive.
 func (p *Printer) SelectOptions(title string, options []SelectOption) (string, bool, error) {
 	if len(options) == 0 {
 		return "", false, nil
+	}
+	if val, ok, handled, err := runInteractivePicker(p, title, options); handled {
+		return val, ok, err
 	}
 	reader := p.getReader()
 	filtered := options

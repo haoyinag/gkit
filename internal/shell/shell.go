@@ -230,20 +230,17 @@ _gkit_number_menu() {
     local -a candidates=("$@")
     local -a descs=()
     local count=${#candidates[@]}
-    local index maxw=8 cols=${COLUMNS:-80} selected=-1 moved=0 choice='' notice='' key k1 k2
-    local c_title='' c_num='' c_cmd='' c_desc='' c_sel='' c_prompt='' c_warn='' c_reset=''
+    local index maxw=8 cols=${COLUMNS:-80} selected=0 key k1 k2
+    local c_title='' c_cmd='' c_desc='' c_sel='' c_reset=''
     COMPREPLY=()
 
     (( cols < 40 )) && cols=80
 
     if [[ -z ${NO_COLOR-} && -t 2 ]]; then
         c_title=$'\033[1;36m'
-        c_num=$'\033[33m'
         c_cmd=$'\033[36m'
         c_desc=$'\033[2m'
         c_sel=$'\033[1;32m'
-        c_prompt=$'\033[1;32m'
-        c_warn=$'\033[33m'
         c_reset=$'\033[0m'
     fi
 
@@ -257,11 +254,11 @@ _gkit_number_menu() {
     (( maxw > 24 )) && maxw=24
 
     _gkit_render_menu() {
-        local i marker line_desc max_desc
-        # Prefix width: " > 12. " (7) + maxw + "  " (2) = maxw + 9; keep margin (halved for CJK 2-col width) to prevent line wrap.
-        max_desc=$(( ` + i18n.T("cols - maxw - 10", "(cols - maxw - 12) / 2") + ` ))
-        printf '%s` + i18n.T("Select", "选择命令") + `%s %s(` + i18n.T("Up/Down, 1..%d, Enter, Esc", "↑/↓移动, 1..%d, Enter确认, Esc取消") + `)%s\033[K\n' \
-            "$c_title" "$c_reset" "$c_desc" "$count" "$c_reset" >&2
+        local i line_desc max_desc
+        # Prefix width: "  > " (4) + maxw + "  " (2) = maxw + 6; keep margin (halved for CJK 2-col width) to prevent line wrap.
+        max_desc=$(( ` + i18n.T("cols - maxw - 8", "(cols - maxw - 10) / 2") + ` ))
+        printf '%s` + i18n.T("Select", "选择命令") + `%s %s(` + i18n.T("Up/Down/Tab, Enter, Esc", "↑/↓/Tab 移动, Enter 确认, Esc 取消") + `)%s\033[K\n' \
+            "$c_title" "$c_reset" "$c_desc" "$c_reset" >&2
         for i in "${!candidates[@]}"; do
             line_desc=${descs[i]}
             if (( max_desc <= 4 )); then
@@ -270,33 +267,25 @@ _gkit_number_menu() {
                 line_desc="${line_desc:0:$((max_desc - 3))}..."
             fi
             if (( i == selected )); then
-                marker='>'
                 if [[ -n $line_desc ]]; then
-                    printf ' %s%s %2d. %-*s%s  %s%s%s\033[K\n' \
-                        "$c_sel" "$marker" "$((i + 1))" "$maxw" "${candidates[i]}" "$c_reset" \
+                    printf '  %s> %-*s%s  %s%s%s\033[K\n' \
+                        "$c_sel" "$maxw" "${candidates[i]}" "$c_reset" \
                         "$c_desc" "$line_desc" "$c_reset" >&2
                 else
-                    printf ' %s%s %2d. %s%s\033[K\n' \
-                        "$c_sel" "$marker" "$((i + 1))" "${candidates[i]}" "$c_reset" >&2
+                    printf '  %s> %s%s\033[K\n' \
+                        "$c_sel" "${candidates[i]}" "$c_reset" >&2
                 fi
             else
                 if [[ -n $line_desc ]]; then
-                    printf '   %s%2d.%s %s%-*s%s  %s%s%s\033[K\n' \
-                        "$c_num" "$((i + 1))" "$c_reset" "$c_cmd" "$maxw" "${candidates[i]}" "$c_reset" \
+                    printf '    %s%-*s%s  %s%s%s\033[K\n' \
+                        "$c_cmd" "$maxw" "${candidates[i]}" "$c_reset" \
                         "$c_desc" "$line_desc" "$c_reset" >&2
                 else
-                    printf '   %s%2d.%s %s%s%s\033[K\n' \
-                        "$c_num" "$((i + 1))" "$c_reset" "$c_cmd" "${candidates[i]}" "$c_reset" >&2
+                    printf '    %s%s%s\033[K\n' \
+                        "$c_cmd" "${candidates[i]}" "$c_reset" >&2
                 fi
             fi
         done
-        if [[ -n $notice ]]; then
-            printf '%s` + i18n.T("Number >", "编号 >") + `%s %s %s(%s)%s\033[K' "$c_prompt" "$c_reset" "$choice" "$c_warn" "$notice" "$c_reset" >&2
-        elif (( selected >= 0 )); then
-            printf '%s` + i18n.T("Select", "选中") + ` [%s] >%s %s\033[K' "$c_prompt" "${candidates[selected]}" "$c_reset" "$choice" >&2
-        else
-            printf '%s` + i18n.T("Number >", "编号 >") + `%s %s\033[K' "$c_prompt" "$c_reset" "$choice" >&2
-        fi
     }
 
     _gkit_redraw_menu() {
@@ -309,25 +298,12 @@ _gkit_number_menu() {
     while IFS= read -r -s -n 1 key; do
         case $key in
             ''|$'\r')
-                if [[ -n $choice ]]; then
-                    if (( 10#$choice >= 1 && 10#$choice <= count )); then
-                        printf '\n' >&2
-                        COMPREPLY=("${candidates[10#$choice - 1]}")
-                        return 0
-                    fi
-                    choice=''
-                    selected=-1
-                    moved=0
-                    notice="enter 1..$count"
-                    _gkit_redraw_menu
-                elif (( moved == 1 && selected >= 0 )); then
-                    printf '\n' >&2
-                    COMPREPLY=("${candidates[selected]}")
-                    return 0
-                else
-                    printf '\n' >&2
-                    return 0
-                fi
+                COMPREPLY=("${candidates[selected]}")
+                return 0
+                ;;
+            $'\t')
+                selected=$(( (selected + 1) % count ))
+                _gkit_redraw_menu
                 ;;
             $'\e')
                 k1=''
@@ -335,65 +311,30 @@ _gkit_number_menu() {
                 IFS= read -r -s -n 1 -t 0.05 k1 || true
                 if [[ $k1 == '[' ]]; then
                     IFS= read -r -s -n 1 -t 0.05 k2 || true
-                    if [[ $k2 == 'A' ]]; then
-                        if (( selected < 0 )); then selected=$((count - 1)); else selected=$(( (selected - 1 + count) % count )); fi
-                        moved=1; choice=''; notice=''
+                    if [[ $k2 == 'A' || $k2 == 'Z' ]]; then
+                        selected=$(( (selected - 1 + count) % count ))
                         _gkit_redraw_menu
                     elif [[ $k2 == 'B' ]]; then
-                        if (( selected < 0 )); then selected=0; else selected=$(( (selected + 1) % count )); fi
-                        moved=1; choice=''; notice=''
+                        selected=$(( (selected + 1) % count ))
                         _gkit_redraw_menu
                     fi
                 else
-                    printf '\n' >&2
                     return 0
                 fi
                 ;;
             k|K)
-                if (( selected < 0 )); then selected=$((count - 1)); else selected=$(( (selected - 1 + count) % count )); fi
-                moved=1; choice=''; notice=''
+                selected=$(( (selected - 1 + count) % count ))
                 _gkit_redraw_menu
                 ;;
             j|J)
-                if (( selected < 0 )); then selected=0; else selected=$(( (selected + 1) % count )); fi
-                moved=1; choice=''; notice=''
+                selected=$(( (selected + 1) % count ))
                 _gkit_redraw_menu
                 ;;
             q|Q)
-                printf '\n' >&2
                 return 0
-                ;;
-            [0-9])
-                if (( ${#choice} < 3 )); then
-                    choice+=$key
-                    notice=''
-                    if (( 10#$choice >= 1 && 10#$choice <= count )); then
-                        selected=$((10#$choice - 1))
-                        moved=1
-                    else
-                        selected=-1
-                        moved=0
-                    fi
-                    _gkit_redraw_menu
-                fi
-                ;;
-            $'\177'|$'\b')
-                if [[ -n $choice ]]; then
-                    choice=${choice%?}
-                    notice=''
-                    if [[ -n $choice ]] && (( 10#$choice >= 1 && 10#$choice <= count )); then
-                        selected=$((10#$choice - 1))
-                        moved=1
-                    else
-                        selected=-1
-                        moved=0
-                    fi
-                    _gkit_redraw_menu
-                fi
                 ;;
         esac
     done
-    printf '\n' >&2
 }
 
 _gkit_complete() {
@@ -539,8 +480,11 @@ func generateZsh(opts InitOptions) string {
 	b.WriteString("  esac\n")
 	b.WriteString("}\n")
 	b.WriteString("\nif ! (( $+functions[compdef] )); then\n  autoload -Uz compinit && compinit -i\nfi\n")
-	b.WriteString("zstyle ':completion:*:(gkit|gk|g|-command-):*' menu select\n")
+	b.WriteString("zmodload -i zsh/complist 2>/dev/null || true\n")
+	b.WriteString("setopt AUTO_MENU 2>/dev/null || true\n")
+	b.WriteString("zstyle ':completion:*:(gkit|gk|g|-command-):*' menu select=1\n")
 	b.WriteString("zstyle ':completion:*:-command-:*:functions' matcher 'm:{a-zA-Z}={A-Za-z}'\n")
+	b.WriteString("if [[ -n \"${terminfo[kcbt]-}\" ]]; then\n  bindkey \"${terminfo[kcbt]}\" reverse-menu-complete 2>/dev/null || true\nfi\n")
 	b.WriteString("compdef _gkit_zsh_complete gkit gk\n")
 	if opts.WithG {
 		b.WriteString("compdef _gkit_zsh_complete g\n")
@@ -655,7 +599,7 @@ $script:__gkitBranchCompleter = {
 		fmt.Fprintf(&b, "Register-ArgumentCompleter -CommandName @(%s) -ScriptBlock $script:__gkitBranchCompleter\n", strings.Join(camelBranches, ", "))
 	}
 	if opts.MenuTab {
-		b.WriteString("\n# Optional interactive Tab menu completion (enabled via --menu-tab)\n")
+		b.WriteString("\n# Interactive Tab menu completion (enabled by default; disable with --no-menu-tab)\n")
 		b.WriteString("if (Get-Module -Name PSReadLine -ErrorAction SilentlyContinue) {\n")
 		b.WriteString("    Set-PSReadLineKeyHandler -Key Tab -Function MenuComplete\n")
 		b.WriteString("}\n")
@@ -686,7 +630,9 @@ func generateCMD(opts InitOptions) string {
 func generateClink(opts InitOptions) string {
 	var b strings.Builder
 	b.WriteString("-- gkit Clink completion script (generated by `gkit init clink`)\n")
-	b.WriteString("-- Save to %LOCALAPPDATA%\\clink\\gkit.lua\n\n")
+	b.WriteString("-- Save to %LOCALAPPDATA%\\clink\\gkit.lua\n")
+	b.WriteString("-- Tip: For interactive arrow-key Tab menu in CMD + Clink, add to %LOCALAPPDATA%\\clink\\.inputrc:\n")
+	b.WriteString("--   \"\\t\": clink-select-complete\n\n")
 	b.WriteString(`local function local_branches()
     local branches = {}
     local p = io.popen('git for-each-ref --format="%(refname:short)" refs/heads 2>nul')
@@ -711,6 +657,18 @@ local gkit_parser = clink.argmatcher("gkit", "gk"`)
 			fmt.Fprintf(&b, "        %q,\n", spec.Name)
 		}
 	}
+	b.WriteString("    })\n    :adddescriptions({\n")
+	for _, spec := range registry.Commands {
+		fmt.Fprintf(&b, "        [%q] = { %q },\n", spec.Name, sanitizeSummary(spec.LocalizedSummary()))
+	}
 	b.WriteString("    })\n")
+	if opts.WithCamel {
+		b.WriteString("\n-- CamelCase shortcut branch completion\n")
+		for _, spec := range registry.Commands {
+			if spec.CompleteBranches && spec.CamelAlias != "" {
+				fmt.Fprintf(&b, "clink.argmatcher(%q):addarg(local_branches)\n", spec.CamelAlias)
+			}
+		}
+	}
 	return b.String()
 }

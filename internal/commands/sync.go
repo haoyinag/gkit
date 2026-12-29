@@ -33,7 +33,7 @@ func Merge(ctx *Context, args []string) int {
 		base, err := ResolveBase(ctx)
 		if err != nil {
 			ctx.UI.Error("%s.", err.Error())
-			ctx.UI.Info("Specify a branch explicitly, e.g. gkit merge main")
+			ctx.UI.Info("%s", i18n.T("Specify a branch explicitly (e.g. `gkit merge main`) or record one via `gkit base --set <branch>`.", "请显式指定分支（如 `gkit merge main`），或先通过 `gkit base --set <基线分支>` 记录基线。"))
 			return 1
 		}
 		target = base

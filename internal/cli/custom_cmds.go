@@ -234,7 +234,7 @@ func runCmdRemove(ctx *commands.Context, st *custom.State, args []string) int {
 		}
 	}
 	if matchedKey == "" {
-		ctx.UI.Warn("%s", i18n.Tf("Custom command %q not found in %s.", "在 %s 中未找到自定义命令 %q。", st.ConfigPath, target))
+		ctx.UI.Warn("%s", i18n.Tf("Custom command %q not found in %s.", "未找到自定义命令 %q（配置文件：%s）。", target, st.ConfigPath))
 		return 1
 	}
 	delete(cfg.Commands, matchedKey)
@@ -242,7 +242,7 @@ func runCmdRemove(ctx *commands.Context, st *custom.State, args []string) int {
 		ctx.UI.Error("%s", i18n.Tf("Failed to save %s: %v", "保存 %s 失败：%v", st.ConfigPath, err))
 		return 1
 	}
-	ctx.UI.OK("%s", i18n.Tf("Removed custom command %q from %s.", "已从 %s 移除自定义命令 %q。", st.ConfigPath, matchedKey))
+	ctx.UI.OK("%s", i18n.Tf("Removed custom command %q from %s.", "已移除自定义命令 %q（配置文件：%s）。", matchedKey, st.ConfigPath))
 	autoRefreshAfterCmdChange(ctx)
 	return 0
 }

@@ -227,7 +227,10 @@ func TestMacOSShellUXGeneration(t *testing.T) {
 	for _, want := range []string{
 		`"$HOME/.local/bin/gkit"`,
 		"compinit -i",
-		"zstyle ':completion:*:(gkit|gk|g|-command-):*' menu select",
+		"zmodload -i zsh/complist",
+		"setopt AUTO_MENU",
+		"zstyle ':completion:*:(gkit|gk|g|-command-):*' menu select=1",
+		"reverse-menu-complete",
 		"zstyle ':completion:*:-command-:*:functions' matcher 'm:{a-zA-Z}={A-Za-z}'",
 		"_gkit_zsh_command()",
 		"compdef _gkit_zsh_command -command-",
@@ -245,12 +248,44 @@ func TestMacOSShellUXGeneration(t *testing.T) {
 	}
 	for _, want := range []string{
 		`"$HOME/.local/bin/gkit"`,
+		"selected=0",
+		"$'\\t'",
+		"k2 == 'A' || $k2 == 'Z'",
 		"bind 'set completion-ignore-case on'",
 		"bind 'set show-all-if-ambiguous on'",
 		"if [[ -t 0 && -t 2 ]]; then",
 	} {
 		if !strings.Contains(bashScript, want) {
 			t.Errorf("expected %q in generated bash script", want)
+		}
+	}
+	if strings.Contains(bashScript, "Number >") || strings.Contains(bashScript, "编号 >") {
+		t.Errorf("bash menu should not render legacy number prompt")
+	}
+
+	// PowerShell init enables MenuComplete by default, and --no-menu-tab disables it.
+	env := setupGitEnv(t)
+	code, psDefault, stderr := env.run("", "init", "powershell")
+	if code != 0 || !strings.Contains(psDefault, "Set-PSReadLineKeyHandler -Key Tab -Function MenuComplete") {
+		t.Fatalf("expected default powershell init to enable MenuComplete, got code=%d err=%s", code, stderr)
+	}
+	code, psNoMenu, stderr := env.run("", "init", "powershell", "--no-menu-tab")
+	if code != 0 || strings.Contains(psNoMenu, "Set-PSReadLineKeyHandler -Key Tab -Function MenuComplete") {
+		t.Fatalf("expected --no-menu-tab to omit MenuComplete, got code=%d err=%s", code, stderr)
+	}
+
+	// Clink init includes descriptions, select-complete tip, and camelCase branch matcher.
+	clinkScript, err := shell.GenerateInit("clink", shell.InitOptions{WithG: true, WithCamel: true, Version: "0.4.0"})
+	if err != nil {
+		t.Fatalf("GenerateInit clink failed: %v", err)
+	}
+	for _, want := range []string{
+		"clink-select-complete",
+		":adddescriptions(",
+		`clink.argmatcher("gChange"):addarg(local_branches)`,
+	} {
+		if !strings.Contains(clinkScript, want) {
+			t.Errorf("expected %q in generated clink script", want)
 		}
 	}
 }
@@ -275,18 +310,65 @@ func TestBaseBranchReflogCreatedFromPriority(t *testing.T) {
 		t.Fatalf("expected base 'dev/v3.12.0' from branch reflog (not unrelated feature branch), got code=%d out=%q err=%q", code, out, stderr)
 	}
 
-	// Plain `git checkout -b` without start point writes "Created from HEAD"; must fall back to HEAD reflog.
-	mustGit(t, env.workDir, "checkout", "-b", "feature/alex/from-bugfix")
+	// Plain `git checkout -b` without explicit start-point writes "Created from HEAD";
+	// strict exact-source mode must refuse to guess from HEAD reflog.
+	mustGit(t, env.workDir, "checkout", "-b", "feature/alex/from-head")
 	code, out, stderr = env.run("", "base")
-	if code != 0 || strings.TrimSpace(out) != "bugfix/alex/fix-01" {
-		t.Fatalf("expected fallback base 'bugfix/alex/fix-01', got code=%d out=%q err=%q", code, out, stderr)
+	if code == 0 || out != "" || !strings.Contains(stderr, "gkit base --set") {
+		t.Fatalf("expected strict error with --set guidance for implicit HEAD branch, got code=%d out=%q err=%q", code, out, stderr)
 	}
 
-	// Recorded branch.<name>.base with origin/ prefix is normalized cleanly.
-	mustGit(t, env.workDir, "config", "--local", "branch.feature/alex/from-bugfix.base", "origin/release/v1.0")
+	// Creating from a raw commit SHA must also refuse to guess from HEAD reflog.
+	headSHA := mustGit(t, env.workDir, "rev-parse", "HEAD")
+	mustGit(t, env.workDir, "checkout", "-b", "feature/alex/from-sha", headSHA)
+	code, out, stderr = env.run("", "base")
+	if code == 0 || out != "" {
+		t.Fatalf("expected strict error for SHA-created branch, got code=%d out=%q err=%q", code, out, stderr)
+	}
+
+	// Tracking a remote-only branch must NOT misidentify the previously checked-out branch as base.
+	mustGit(t, env.workDir, "checkout", "main")
+	mustGit(t, env.workDir, "checkout", "-b", "feature/maya/remote-tracked")
+	mustGit(t, env.workDir, "push", "-u", "origin", "feature/maya/remote-tracked")
+	mustGit(t, env.workDir, "checkout", "dev/v3.12.0")
+	mustGit(t, env.workDir, "branch", "-D", "feature/maya/remote-tracked")
+	code, _, stderr = env.run("", "change", "feature/maya/remote-tracked")
+	if code != 0 {
+		t.Fatalf("expected change to track remote branch, got code=%d err=%s", code, stderr)
+	}
+	code, out, stderr = env.run("", "base")
+	if code == 0 || out != "" {
+		t.Fatalf("expected strict error for remote-tracked branch without base config, got code=%d out=%q err=%q", code, out, stderr)
+	}
+
+	// `gkit base --set` validates and records branch.<cur>.base, and rejects invalid values.
+	if code, _, _ := env.run("", "base", "--set", "feature/maya/remote-tracked"); code == 0 {
+		t.Fatalf("expected --set self to fail")
+	}
+	if code, _, _ := env.run("", "base", "--set", "-bad"); code == 0 {
+		t.Fatalf("expected --set leading-dash to fail")
+	}
+	if code, _, _ := env.run("", "base", "--set", "HEAD"); code == 0 {
+		t.Fatalf("expected --set HEAD to fail")
+	}
+	if code, _, _ := env.run("", "base", "--set", "bad..name"); code == 0 {
+		t.Fatalf("expected --set invalid ref format to fail")
+	}
+	code, out, stderr = env.run("", "base", "--set", "origin/release/v1.0")
+	if code != 0 || out != "" {
+		t.Fatalf("expected --set to succeed with clean stdout, got code=%d out=%q err=%q", code, out, stderr)
+	}
 	code, out, stderr = env.run("", "base")
 	if code != 0 || strings.TrimSpace(out) != "release/v1.0" {
-		t.Fatalf("expected normalized base 'release/v1.0', got code=%d out=%q err=%q", code, out, stderr)
+		t.Fatalf("expected normalized base 'release/v1.0' after --set, got code=%d out=%q err=%q", code, out, stderr)
+	}
+
+	// Corrupted branch.<cur>.base in git config must fail instead of falling back to reflog.
+	mustGit(t, env.workDir, "config", "--local", "branch.bugfix/alex/fix-01.base", "bugfix/alex/fix-01")
+	mustGit(t, env.workDir, "checkout", "bugfix/alex/fix-01")
+	code, out, stderr = env.run("", "base")
+	if code == 0 || out != "" || !strings.Contains(stderr, "invalid branch.") {
+		t.Fatalf("expected invalid config error, got code=%d out=%q err=%q", code, out, stderr)
 	}
 }
 
@@ -318,6 +400,22 @@ func TestSemanticGuardsAndLogAuthorModes(t *testing.T) {
 	code, out, _ = env.run("", "log", "maya")
 	if code != 0 || !strings.Contains(out, "maya change") || strings.Contains(out, "initial commit") {
 		t.Fatalf("expected `gkit log maya` to filter Maya case-insensitively, got code=%d out=%q", code, out)
+	}
+
+	// Chinese locale `gkit log maya` must format count and author without Go fmt placeholder mismatches.
+	t.Setenv("GKIT_LANG", "zh")
+	code, _, stderr = env.run("", "log", "maya", "5")
+	if code != 0 || strings.Contains(stderr, "%!") || !strings.Contains(stderr, "5") || !strings.Contains(stderr, "maya") {
+		t.Fatalf("expected clean zh log message without fmt error, got code=%d err=%q", code, stderr)
+	}
+	t.Setenv("GKIT_LANG", "en")
+
+	// Running `gkit log` outside a Git working tree must fail with a clear error (never silently).
+	nonGitDir := t.TempDir()
+	nonGitEnv := &testEnv{t: t, workDir: nonGitDir}
+	code, out, stderr = nonGitEnv.run("", "log")
+	if code == 0 || out != "" || !strings.Contains(stderr, "Git working tree") {
+		t.Fatalf("expected non-zero worktree error for `gkit log` outside repo, got code=%d out=%q err=%q", code, out, stderr)
 	}
 
 	// Cross-machine scenario: local user.name differs from historical commit author name,

@@ -97,11 +97,11 @@ func TestBaseRecordedAndReflogFallback(t *testing.T) {
 		t.Fatalf("expected current 'main' (code 0, empty stderr), got code=%d out=%q err=%q", code, out, stderr)
 	}
 
-	// Create branch via plain git checkout -b so only reflog exists.
-	mustGit(t, env.workDir, "checkout", "-b", "feature/alex/reflog-only")
+	// Create branch via plain git checkout -b with explicit start-point so branch reflog records exact source.
+	mustGit(t, env.workDir, "checkout", "-b", "feature/alex/reflog-only", "main")
 	code, out, _ = env.run("", "base")
 	if code != 0 || strings.TrimSpace(out) != "main" {
-		t.Fatalf("expected reflog fallback 'main' (code 0), got code=%d out=%q", code, out)
+		t.Fatalf("expected exact branch reflog base 'main' (code 0), got code=%d out=%q", code, out)
 	}
 
 	// Explicit branch.<name>.base takes precedence over reflog.
